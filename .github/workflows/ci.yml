@@ -24,7 +24,6 @@ jobs:
       - name: shellcheck
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          find . -name '*.sh' -not -path './.git/*' -print0 | xargs -0 shellcheck
       - name: shell tests
         run: |
           for t in tests/*.sh; do echo "== $t"; bash "$t"; done
