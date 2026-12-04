@@ -9,3 +9,13 @@ source = ["bin"]
 
 [tool.coverage.report]
 show_missing = true
+
+[tool.ty.src]
+include = ["bin", "scripts"]
+
+[tool.ty.rules]
+not-callable = "ignore"
+missing-attribute = "ignore"
+missing-module-member = "ignore"
+invalid-argument-type = "ignore"
+import-not-found = "ignore"

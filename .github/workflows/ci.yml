@@ -19,6 +19,8 @@ jobs:
         with:
           python-version: "3.x"
       - run: pip install -r requirements.txt
+      - name: typecheck
+        run: ty check
       - name: python tests
         run: python -m pytest tests -q
       - name: shellcheck
