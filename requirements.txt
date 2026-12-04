@@ -4,6 +4,6 @@
 # newest on the runner that day.
 # kuhy-credit gives --help its credit line; without it the scripts still run
 pytest==9.2.0
-kuhy-credit @ git+https://github.com/kuhyx/utils@kuhy-credit-v0.3.2#subdirectory=kuhy_credit
+kuhy-credit @ git+https://github.com/kuhyx/utils@kuhy-credit-v0.3.3#subdirectory=kuhy_credit
 # Type checker (Astral's ty)
 ty==1.1.0
