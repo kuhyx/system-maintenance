@@ -1,4 +1,4 @@
-"""Load and expose the home-tidy manifest (``home-tidy.toml``).
+"""Load and expose the home-tidy manifest (``home-tidy.toml`` and its includes).
 
 The manifest is the single source of truth for what ``~`` may contain, where
 every current entry goes, and which files/commands re-point what references
@@ -130,9 +130,26 @@ def _tuple(values: list | None) -> tuple[str, ...]:
     return tuple(values or ())
 
 
-def load_manifest(path: Path, home: Path) -> Manifest:
-    """Parse ``path`` into a :class:`Manifest` anchored at ``home``."""
+def _read_with_includes(path: Path) -> dict:
+    """``path`` parsed, merged with every file its top-level ``include`` names.
+
+    Includes resolve next to ``path`` and are not followed further. A section
+    defined twice is an error: merging silently would hide which file wins.
+    """
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    for name in raw.pop("include", ()):
+        extra = tomllib.loads((path.parent / name).read_text(encoding="utf-8"))
+        clash = sorted(raw.keys() & extra.keys())
+        if clash:
+            msg = f"{path.parent / name} redefines {', '.join(clash)} already in {path}"
+            raise ValueError(msg)
+        raw.update(extra)
+    return raw
+
+
+def load_manifest(path: Path, home: Path) -> Manifest:
+    """Parse ``path`` (and its includes) into a :class:`Manifest` anchored at ``home``."""
+    raw = _read_with_includes(path)
     root = raw["root"]
     sweep = raw["sweep"]
     refs = raw["refs"]

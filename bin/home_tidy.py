@@ -7,7 +7,8 @@
     home_tidy.py migrate --plan        # read-only: moves, diffs, sudo block
     home_tidy.py migrate --apply --yes # resumable; journaled; commits via finish_auto
 
-Manifest: home-tidy.toml next to this repo's root (override with --manifest).
+Manifest: home-tidy.toml next to this repo's root (override with --manifest), plus
+the files its top-level `include` names (home-tidy-map.toml: the map and aliases).
 State: ~/.local/state/home-tidy/ (report.txt, moves.jsonl, migration.jsonl).
 """
 
