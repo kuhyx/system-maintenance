@@ -1,7 +1,10 @@
-# system-maintenance
+# This repo keeps an `Arch` PC in good shape
 
-Periodic Arch system maintenance, extracted from the `testsAndMisc` monorepo
-with its history.
+This repo runs the main care tasks of an `Arch` PC on a timer.
+This repo got its code from the `testsAndMisc` repo.
+That repo holds lots of tools.
+It kept its git log when it moved here.
+This tree shows the parts of the repo.
 
 ```
 bin/          periodic-system-maintenance.sh, auto-system-update.sh,
@@ -14,52 +17,72 @@ systemd/      the units and timers
 logrotate/    log rotation for the maintenance log
 ```
 
-## home-tidy: keep `~` readable
+## The `home-tidy` tool keeps `~` clean and clear
 
-`~` is allowed to hold exactly the buckets listed in `home-tidy.toml`
-(`src vendor services data media games sdk archive inbox Downloads
-Documents`); everything else is swept to `~/inbox` by an hourly user timer
-and a zero-fork login nag prints the last report. Nothing is ever deleted.
+`home-tidy.toml` lists the top folders that `~` may hold, and no more.
+That list holds `src vendor services data media games sdk archive inbox Downloads Documents`.
+A user timer moves each other thing to `~/inbox` once an hour.
+A short note shows the last sweep log each time you sign in.
+That note starts no new process.
+The tool never wipes a file for good.
 
 ```bash
-bin/home_tidy.py check                 # lint; exit 1 on a failure
-bin/home_tidy.py sweep [--dry-run]     # stray root entries -> ~/inbox (journaled)
-bin/home_tidy.py undo [last|all|<ts>]  # replay sweeps backwards (never the migration)
-bin/home_tidy.py migrate --plan        # the one-shot reorganisation, read-only
-bin/home_tidy.py migrate --apply --yes # resumable, journaled, verifies itself
-bin/install_home_tidy.sh               # timer + ~/.zshrc nag (--remove undoes)
+bin/home_tidy.py check                 # it checks the rules and gives exit 1 if one fails
+bin/home_tidy.py sweep [--dry-run]     # it moves each odd top thing to ~/inbox and logs it
+bin/home_tidy.py undo [last|all|<ts>]  # it rolls back sweeps, last first, but never the big move
+bin/home_tidy.py migrate --plan        # it shows the plan of the big move and just reads
+bin/home_tidy.py migrate --apply --yes # it makes the big move, logs each step, and checks its work
+bin/install_home_tidy.sh               # it sets up the timer and the note in ~/.zshrc
 ```
 
-The migration re-points every reference the audit could find (systemd
-units, `/usr/local/bin`, i3, `~/.claude`, `~/.claude.json`, venv shebangs,
-editable installs, git hooks, compose files, code that spells
-`Path.home() / "name"`), commits the rewritten tracked files in each repo
-through its own pre-commit gate, leaves 14-day bridge symlinks at the old
-paths and drops them at once if a verify pass with the bridges moved aside
-comes back clean. State lives in `~/.local/state/home-tidy/`.
+The big move puts each part of `~` in its new place at once.
+You run it just once.
+A crash may stop the `migrate --apply` step part way.
+Then the next run picks up the work where it left off.
+The `--remove` flag of `install_home_tidy.sh` takes the timer and the note out.
 
-## Install
+The scan found each link to an old path that it could.
+The big move points each such link to the new path.
+
+- It does that in the `systemd` files, in `/usr/local/bin`, and in `i3`.
+- It does that in `~/.claude`, `~/.claude.json`, and the `#!` lines in each `venv`.
+- It does that in the `editable` installs and the git hooks.
+- It does that in the `compose` files too.
+- It does that in code like `Path.home() / "name"` too.
+
+In each repo, it commits the files that it changed and that git tracks.
+The `pre-commit` gate of that repo checks each such commit.
+It leaves a `symlink` at each old path as a bridge for 14 days.
+Then it moves each bridge out of the way.
+It checks all paths once more.
+If that check comes back clean, it drops each bridge at once.
+The tool keeps its state in `~/.local/state/home-tidy/`.
+
+## One script sets up the tool
 
 ```bash
 sudo bash bin/install_usage_monitoring.sh
 ```
 
-Installs `atop`, `nvtop`, `netdata` and `xclip`, then wires the timers. It
-detects the distro family itself and assumes nothing about where this
-checkout lives.
+The script installs `atop`, `nvtop`, `netdata`, and `xclip`.
+Then it sets up the timers.
+It finds out on its own which kind of `distro` the PC runs.
+It does not care where you keep this repo on the disk.
 
-## Tests
+## These steps run the tests
 
 ```bash
-python -m pytest tests -q          # usage_report + home_tidy modules
+python -m pytest tests -q          # it tests each `usage_report` and `home_tidy` module
 for t in tests/*.sh; do bash "$t"; done
 ```
 
-`tests/conftest.py` puts `bin/` on `sys.path`, because those are standalone
-scripts rather than an installed package.
+`tests/conftest.py` puts `bin/` on `sys.path`.
+The `bin/` folder holds scripts that each run on their own.
+You do not install those scripts as a package.
 
-## Note on the extraction
+## The old repo kept one test
 
-`test_shutdown_timer_monitor.sh` did **not** come across: it exercises the
-dispatcher against `setup_midnight_shutdown.sh`, which belongs to the
-digital-wellbeing subsystem, so it stays with that half of the pair.
+This repo did not get `test_shutdown_timer_monitor.sh` from the old repo.
+It tests the part that hands out the jobs, with `setup_midnight_shutdown.sh`.
+The `digital-wellbeing` part of the code owns that script.
+So the old repo keeps the test with that half of the pair.

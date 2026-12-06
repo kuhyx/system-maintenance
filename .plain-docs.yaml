@@ -1,0 +1,5 @@
+lang: en
+terms:
+  timer:
+    forms: [timer, timers]
+    means: A timer starts a job at set times, like once an hour.
