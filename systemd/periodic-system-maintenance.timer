@@ -1,6 +1,8 @@
 [Unit]
 Description=Run Periodic System Maintenance every hour
-Requires=periodic-system-maintenance.service
+# No Requires=/Wants= on the service: either one starts the service the moment
+# the timer starts at boot, alongside periodic-system-startup.service (both ran
+# at 07:57:49 on 2026-12-06 and collided). The timer fires it on its own.
 
 [Timer]
 # Run every hour

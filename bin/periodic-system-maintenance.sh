@@ -83,6 +83,21 @@ execute_with_log() {
   fi
 }
 
+# One run at a time. On the 2026-12-06 07:57 boot the startup unit and the
+# timer's unit both started this at 07:57:49; the two pacman-wrapper installs
+# raced on the same files ("cp: cannot create regular file ...: File exists")
+# and the startup run failed. A second run waits for the first instead of
+# skipping, so the startup unit's retry-on-failure still means something.
+# The lock sits on /run (tmpfs), so it can't outlive a crash past the reboot.
+LOCK_FILE="${PSM_LOCK_FILE:-/run/periodic-system-maintenance.lock}"
+LOCK_WAIT="${PSM_LOCK_WAIT:-240}" # under the units' TimeoutStartSec=300
+exec 9>"$LOCK_FILE"
+if ! flock -w "$LOCK_WAIT" 9; then
+  echo "✗ another periodic-system-maintenance run held $LOCK_FILE for ${LOCK_WAIT}s; not starting a second one" >&2
+  logger -t periodic-system-maintenance -p user.err "FAILURE: lock $LOCK_FILE busy for ${LOCK_WAIT}s" || true
+  exit 1
+fi
+
 # Start maintenance
 log_message "=== Periodic System Maintenance Started ==="
 
