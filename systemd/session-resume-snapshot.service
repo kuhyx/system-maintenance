@@ -1,0 +1,17 @@
+[Unit]
+Description=Save the open windows every minute for session-resume
+Documentation=file:///usr/local/lib/session-resume/session_resume.py
+# A safety net for gpu-hang-recover: if i3 does not answer at the moment of
+# the fault, the restore still has a snapshot at most a minute old. Without
+# a running i3 a round saves nothing and keeps the last snapshot.
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/session-resume snapshot --every 60
+Restart=always
+RestartSec=30
+Nice=10
+MemoryMax=100M
+
+[Install]
+WantedBy=default.target

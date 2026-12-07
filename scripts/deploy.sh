@@ -33,11 +33,18 @@ readonly ROOT_UNITS=(
 	periodic-system-maintenance.service periodic-system-maintenance.timer
 	periodic-system-startup.service hosts-file-monitor.service
 	auto-system-update.service auto-system-update.timer
-	reflector.service.d/retry-on-dns.conf
+	reflector.service.d/retry-on-dns.conf gpu-hang-recover.service
 )
 readonly ROOT_ACTIVE=(
 	periodic-system-maintenance.timer auto-system-update.timer
-	hosts-file-monitor.service
+	hosts-file-monitor.service gpu-hang-recover.service
+)
+# Files periodic_gpu_recover.sh copies verbatim: repo path -> installed path.
+readonly ROOT_COPIES=(
+	"bin/gpu-hang-recover.sh:/usr/local/bin/gpu-hang-recover.sh"
+	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
+	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
+	"systemd/session-resume-snapshot.service:/etc/systemd/user/session-resume-snapshot.service"
 )
 
 problems=()
@@ -84,7 +91,7 @@ check_checkout() {
 }
 
 check_root_files() {
-	local s u
+	local s u c
 	for s in periodic-system-maintenance.sh hosts-file-monitor.sh auto-system-update.sh; do
 		cmp -s <(render_root_script "$s") "$SYSROOT/usr/local/bin/$s" ||
 			problem "/usr/local/bin/$s differs from the repo; run: sudo bash $ROOT_INSTALLER"
@@ -93,12 +100,18 @@ check_root_files() {
 		cmp -s "$LIVE_REPO/systemd/$u" "$SYSROOT/etc/systemd/system/$u" ||
 			problem "/etc/systemd/system/$u differs from the repo; run: sudo bash $ROOT_INSTALLER"
 	done
+	for c in "${ROOT_COPIES[@]}"; do
+		cmp -s "$LIVE_REPO/${c%%:*}" "$SYSROOT${c#*:}" ||
+			problem "${c#*:} differs from the repo; run: sudo bash $ROOT_INSTALLER"
+	done
 }
 
 check_units() {
 	local u
 	home_tidy_units_current || problem "home-tidy user units differ from the repo"
 	systemctl --user is-active --quiet home-tidy.timer || problem "home-tidy.timer not active"
+	systemctl --user is-active --quiet session-resume-snapshot.service ||
+		problem "session-resume-snapshot.service (user) not active"
 	for u in "${ROOT_ACTIVE[@]}"; do
 		systemctl is-enabled --quiet "$u" || problem "$u not enabled"
 		systemctl is-active --quiet "$u" || problem "$u not active"

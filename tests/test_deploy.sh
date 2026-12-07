@@ -64,10 +64,16 @@ install_everything() {
 	for u in periodic-system-maintenance.service periodic-system-maintenance.timer \
 		periodic-system-startup.service hosts-file-monitor.service \
 		auto-system-update.service auto-system-update.timer \
-		reflector.service.d/retry-on-dns.conf; do
+		reflector.service.d/retry-on-dns.conf gpu-hang-recover.service; do
 		mkdir -p "$(dirname "$SYSROOT/etc/systemd/system/$u")"
 		cp "$LIVE_REPO/systemd/$u" "$SYSROOT/etc/systemd/system/$u"
 	done
+	# periodic_gpu_recover.sh: verbatim copies.
+	mkdir -p "$SYSROOT/usr/local/lib/session-resume" "$SYSROOT/etc/systemd/user"
+	cp "$LIVE_REPO/bin/gpu-hang-recover.sh" "$SYSROOT/usr/local/bin/gpu-hang-recover.sh"
+	cp "$LIVE_REPO/bin/session_resume.py" "$LIVE_REPO/bin/_session_resume_core.py" \
+		"$SYSROOT/usr/local/lib/session-resume/"
+	cp "$LIVE_REPO/systemd/session-resume-snapshot.service" "$SYSROOT/etc/systemd/user/"
 }
 
 run_deploy() {
