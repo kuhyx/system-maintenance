@@ -10,12 +10,14 @@ This tree shows the parts of the repo.
 bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               hosts-file-monitor.sh, shutdown-timer-monitor.sh,
               browser-preexec-wrapper.sh, gpu-hang-recover.sh, x-guard.sh,
+              boot-tries-reset.sh,
               session_resume.py + _session_resume_core.py,
               the usage_report Python modules,
               and home_tidy.py + its _home_tidy_* modules
 bin/lib/      catchup_timer, distro_detect, nvidia_pmon, packages,
               system_services
 systemd/      the units and timers
+pacman-hooks/ linux-mainline-boot-tries.hook
 logrotate/    log rotation for the maintenance log
 ```
 
@@ -45,6 +47,18 @@ With no saved files it puts the repo Mesa back.
 Then it restarts the display manager and checks X once more.
 If X still fails, it opens Claude on `tty9` with a report of the logs.
 You see Claude on the screen, and it asks to fix X.
+
+## A bad new kernel boots the old one instead
+
+The PC boots `linux-mainline`, the newest kernel, by default.
+`linux` stays in the boot menu as the fallback.
+The boot entry starts with 3 boot tries.
+Each boot uses one try.
+A boot that gets all the way up marks the entry as good.
+After 3 failed boots, `systemd-boot` moves the entry to the end.
+Then `linux` boots by itself.
+Each update of `linux-mainline` runs `boot-tries-reset.sh` from a pacman hook.
+That gives the new kernel its 3 tries back.
 
 ## The `home-tidy` tool keeps `~` clean and clear
 

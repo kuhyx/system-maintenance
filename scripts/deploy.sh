@@ -44,6 +44,8 @@ readonly ROOT_ACTIVE=(
 readonly ROOT_COPIES=(
 	"bin/gpu-hang-recover.sh:/usr/local/bin/gpu-hang-recover.sh"
 	"bin/x-guard.sh:/usr/local/bin/x-guard.sh"
+	"bin/boot-tries-reset.sh:/usr/local/bin/boot-tries-reset.sh"
+	"pacman-hooks/linux-mainline-boot-tries.hook:/etc/pacman.d/hooks/linux-mainline-boot-tries.hook"
 	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
 	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
 	"systemd/session-resume-snapshot.service:/etc/systemd/user/session-resume-snapshot.service"

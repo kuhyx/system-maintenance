@@ -1,0 +1,12 @@
+# Each new linux-mainline gets 3 boot tries again; after 3 failed boots
+# systemd-boot falls back to linux (see bin/boot-tries-reset.sh).
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = linux-mainline
+
+[Action]
+Description = Giving linux-mainline 3 boot tries (falls back to linux if it fails)...
+When = PostTransaction
+Exec = /usr/local/bin/boot-tries-reset.sh linux-mainline
