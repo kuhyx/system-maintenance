@@ -31,6 +31,8 @@ Then `session_resume.py` opens the windows again on their workspaces.
 Each terminal comes back in its folder.
 A Claude session comes back with `claude --resume`.
 A Claude session that was at work gets a note to go on.
+A user unit, `session-resume-snapshot`, saves the windows each minute too.
+So a fault that stops `i3` still leaves a fresh list.
 
 ## The `home-tidy` tool keeps `~` clean and clear
 
