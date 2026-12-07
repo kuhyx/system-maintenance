@@ -22,6 +22,8 @@ run() { # $1 = kernel log lines; prints restart count
 	printf '%s\n' "$1" >"$TMP/log"
 	: >"$TMP/restarts"
 	GPU_HANG_LOG_CMD="cat $TMP/log" \
+		GPU_HANG_SEAT_CMD="true" \
+		GPU_HANG_AUTOLOGIN_CONF="$TMP/none.conf" \
 		GPU_HANG_RESTART_CMD="echo restart >>$TMP/restarts" \
 		GPU_HANG_MIN_INTERVAL="${2:-300}" \
 		bash "$TARGET"
@@ -45,5 +47,43 @@ twice="$real
 $real"
 [[ "$(run "$twice" 300)" == 1 ]] || fail "two kills within the interval restart once"
 [[ "$(run "$twice" 0)" == 2 ]] || fail "with no interval each kill restarts"
+
+# --- Resume after the restart (2026-12-07 19:47: the restart worked, but
+# every window of the session, Claude sessions included, was gone).
+# Order: snapshot as the seat user -> one-shot autologin -> restart -> wait
+# for the new login -> autologin removed -> restore as that user.
+resume_run() { # $1 = seat user/session before, $2 = after restart ("" = none)
+	printf '%s\n' "$real" >"$TMP/log"
+	printf '%s\n' "$1" >"$TMP/seat"
+	: >"$TMP/events"
+	GPU_HANG_LOG_CMD="cat $TMP/log" \
+		GPU_HANG_SEAT_CMD="cat $TMP/seat" \
+		GPU_HANG_SNAPSHOT_CMD="echo snapshot \$1 >>$TMP/events" \
+		GPU_HANG_AUTOLOGIN_CONF="$TMP/autologin.conf" \
+		GPU_HANG_RESTART_CMD="echo restart \$(grep -hs ^autologin-user= $TMP/autologin.conf) >>$TMP/events; printf '%s\n' '$2' >$TMP/seat" \
+		GPU_HANG_RESTORE_CMD="echo restore \$1 >>$TMP/events" \
+		GPU_HANG_LOGIN_WAIT=3 \
+		bash "$TARGET"
+	cat "$TMP/events"
+}
+
+got=$(resume_run "kuhy 3" "kuhy 9")
+want="snapshot kuhy
+restart autologin-user=kuhy
+restore kuhy"
+[[ "$got" == "$want" ]] || fail "resume order: got [$got]"
+[[ ! -e "$TMP/autologin.conf" ]] || fail "the one-shot autologin must be removed after the login"
+
+got=$(resume_run "kuhy 3" "kuhy 3")
+[[ "$got" == "snapshot kuhy
+restart autologin-user=kuhy" ]] || fail "no new login: no restore, got [$got]"
+[[ ! -e "$TMP/autologin.conf" ]] || fail "autologin removed when no login came"
+
+got=$(resume_run "" "")
+[[ "$got" == "restart" ]] || fail "nobody logged in: just restart, got [$got]"
+
+echo stale >"$TMP/autologin.conf"
+GPU_HANG_LOG_CMD="true" GPU_HANG_AUTOLOGIN_CONF="$TMP/autologin.conf" bash "$TARGET"
+[[ ! -e "$TMP/autologin.conf" ]] || fail "a stale autologin (crash mid-recovery) is removed at start"
 
 echo "ok: gpu-hang-recover"

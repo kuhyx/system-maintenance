@@ -9,13 +9,28 @@ This tree shows the parts of the repo.
 ```
 bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               hosts-file-monitor.sh, shutdown-timer-monitor.sh,
-              browser-preexec-wrapper.sh, the usage_report Python modules,
+              browser-preexec-wrapper.sh, gpu-hang-recover.sh,
+              session_resume.py + _session_resume_core.py,
+              the usage_report Python modules,
               and home_tidy.py + its _home_tidy_* modules
 bin/lib/      catchup_timer, distro_detect, nvidia_pmon, packages,
               system_services
 systemd/      the units and timers
 logrotate/    log rotation for the maintenance log
 ```
+
+## A GPU fault no longer ends the session
+
+Sometimes `nouveau` kills the GPU channel of the X server.
+Then the screen stops, but the PC runs on.
+`gpu-hang-recover.sh` sees this in the kernel log.
+It saves the open windows with `session_resume.py`.
+It turns on a one-time auto login and restarts the display manager.
+After the new login it turns the auto login off again.
+Then `session_resume.py` opens the windows again on their workspaces.
+Each terminal comes back in its folder.
+A Claude session comes back with `claude --resume`.
+A Claude session that was at work gets a note to go on.
 
 ## The `home-tidy` tool keeps `~` clean and clear
 
