@@ -63,7 +63,11 @@ reset
 mkdir -p "$W/state" "$W/lightdm"
 echo kuhy >"$W/state/reboot-pending"
 echo x >"$W/lightdm/91.conf"
+mkdir -p "$W/home/.claude/cache"
+echo '{"id": "1"}' >"$W/home/.claude/cache/reboot-notice.json"
 SEAT="kuhy 2" run after-boot || fail "after-boot must exit 0: $(cat "$W/out")"
+# 2026-12-07 22:06: the notice outlived the reboot; new sessions paused for it.
+[[ ! -e $W/home/.claude/cache/reboot-notice.json ]] || fail "the reboot notice must be gone after the boot"
 [[ $(cat "$W/events") == sr ]] || fail "after-boot restores once: $(cat "$W/events")"
 [[ ! -e $W/lightdm/91.conf ]] || fail "autologin must be off after the login"
 [[ ! -e $W/state/reboot-pending ]] || fail "pending mark must be cleared"

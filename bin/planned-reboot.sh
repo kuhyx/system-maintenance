@@ -111,6 +111,8 @@ after_boot() {
 	[[ -f $PENDING ]] || return 0
 	local user login="" i
 	user=$(cat "$PENDING")
+	# The reboot it announced is over (2026-12-07: it outlived the boot).
+	rm -f "$(home_of "$user")/.claude/cache/reboot-notice.json"
 	for ((i = 0; i < LOGIN_WAIT; i++)); do
 		login=$(bash -c "$SEAT_CMD" || true)
 		[[ ${login%% *} == "$user" ]] && break
