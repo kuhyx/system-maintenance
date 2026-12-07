@@ -19,6 +19,10 @@ Each comes back on the i3 workspace it was on.
   session-resume snapshot [--every SECONDS]   save the snapshot (loop)
   session-resume restore                      wait for the new i3, reopen
 
+A planned reboot (planned-reboot.sh) saves its own file instead:
+  snapshot --out FILE --note TEXT --max-age SECONDS [--merge-busy]
+  restore --snapshot FILE
+
 gpu-hang-recover runs `snapshot` just before the restart and `restore`
 (as a user unit) after the new login. The snapshot lives in
 ~/.local/state/session-resume/snapshot.json; `restore` ignores one older
@@ -61,6 +65,7 @@ from _session_resume_core import (  # noqa: F401  (re-exported for the tests)
     tab_command,
     terminator_json,
     restore_plan,
+    merge_busy,
     save,
     load,
 )
@@ -247,8 +252,8 @@ def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> No
     log(f"no new {step.wait_class} window appeared")
 
 
-def restore(log: Callable[[str], None]) -> int:
-    snap = load()
+def restore(log: Callable[[str], None], path: Path = SNAPSHOT) -> int:
+    snap = load(path)
     if not snap:
         log("no snapshot")
         return 0
@@ -270,7 +275,7 @@ def restore(log: Callable[[str], None]) -> int:
     env = x_env(i3[1])
     for step in plan:
         run_step(step, i3[0], env, log)
-    SNAPSHOT.rename(SNAPSHOT.with_suffix(".restored.json"))
+    path.rename(path.with_suffix(".restored.json"))
     for f in STATE.glob("layout-*.json"):
         if time.time() - f.stat().st_mtime > 60:
             f.unlink(missing_ok=True)
@@ -282,18 +287,30 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sp = sub.add_parser("snapshot")
     sp.add_argument("--every", type=float, default=0)
-    sub.add_parser("restore")
+    sp.add_argument("--out", type=Path, default=SNAPSHOT, help="planned reboot: its own file")
+    sp.add_argument("--note", help="what busy Claude sessions are told after the restore")
+    sp.add_argument("--max-age", type=float, help="seconds the snapshot stays good")
+    sp.add_argument("--merge-busy", action="store_true",
+                    help="a session busy in the --out file already stays busy")
+    rp = sub.add_parser("restore")
+    rp.add_argument("--snapshot", type=Path, default=SNAPSHOT)
     a = ap.parse_args(argv)
 
     def log(msg: str) -> None:
         print(f"session-resume: {msg}", file=sys.stderr, flush=True)
 
     if a.cmd == "restore":
-        return restore(log)
+        return restore(log, a.snapshot)
     while True:
         snap = take_snapshot()
         if snap is not None:
-            save(snap)
+            if a.merge_busy:
+                snap = merge_busy(load(a.out), snap)
+            if a.note:
+                snap["note"] = a.note
+            if a.max_age:
+                snap["max_age"] = a.max_age
+            save(snap, a.out)
         elif not a.every:
             log("no i3 answered; kept the last snapshot")
             return 1

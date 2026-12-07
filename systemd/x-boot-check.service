@@ -1,0 +1,18 @@
+[Unit]
+Description=Boot counts as good only once X works (else reboot into the next boot try)
+Documentation=file:///usr/local/bin/x-boot-check.sh
+# Only on a boot with tries left: an entry without boot counting (linux-lts,
+# or one already marked good) must never reboot in a loop.
+ConditionPathExists=/sys/firmware/efi/efivars/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+After=local-fs.target
+Before=boot-complete.target
+FailureAction=reboot
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/x-boot-check.sh
+TimeoutStartSec=15min
+
+[Install]
+RequiredBy=boot-complete.target

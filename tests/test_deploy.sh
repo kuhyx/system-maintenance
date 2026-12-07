@@ -65,14 +65,17 @@ install_everything() {
 		periodic-system-startup.service hosts-file-monitor.service \
 		auto-system-update.service auto-system-update.timer \
 		reflector.service.d/retry-on-dns.conf gpu-hang-recover.service \
-		x-guard.service; do
+		x-guard.service x-boot-check.service session-resume-after-reboot.service; do
 		mkdir -p "$(dirname "$SYSROOT/etc/systemd/system/$u")"
 		cp "$LIVE_REPO/systemd/$u" "$SYSROOT/etc/systemd/system/$u"
 	done
 	# periodic_gpu_recover.sh: verbatim copies.
 	mkdir -p "$SYSROOT/usr/local/lib/session-resume" "$SYSROOT/etc/systemd/user"
 	cp "$LIVE_REPO/bin/gpu-hang-recover.sh" "$LIVE_REPO/bin/x-guard.sh" \
-		"$LIVE_REPO/bin/boot-tries-reset.sh" "$SYSROOT/usr/local/bin/"
+		"$LIVE_REPO/bin/boot-tries-reset.sh" "$LIVE_REPO/bin/x-boot-check.sh" \
+		"$LIVE_REPO/bin/planned-reboot.sh" "$SYSROOT/usr/local/bin/"
+	mkdir -p "$SYSROOT/etc/systemd/system.conf.d"
+	cp "$LIVE_REPO/systemd/system.conf.d/90-watchdog.conf" "$SYSROOT/etc/systemd/system.conf.d/"
 	mkdir -p "$SYSROOT/etc/pacman.d/hooks"
 	cp "$LIVE_REPO/pacman-hooks/linux-mainline-boot-tries.hook" "$SYSROOT/etc/pacman.d/hooks/"
 	cp "$LIVE_REPO/bin/session_resume.py" "$LIVE_REPO/bin/_session_resume_core.py" \

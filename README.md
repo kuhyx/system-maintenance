@@ -10,13 +10,13 @@ This tree shows the parts of the repo.
 bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               hosts-file-monitor.sh, shutdown-timer-monitor.sh,
               browser-preexec-wrapper.sh, gpu-hang-recover.sh, x-guard.sh,
-              boot-tries-reset.sh,
+              boot-tries-reset.sh, x-boot-check.sh, planned-reboot.sh,
               session_resume.py + _session_resume_core.py,
               the usage_report Python modules,
               and home_tidy.py + its _home_tidy_* modules
 bin/lib/      catchup_timer, distro_detect, nvidia_pmon, packages,
               system_services
-systemd/      the units and timers
+systemd/      the units and timers, and system.conf.d/90-watchdog.conf
 pacman-hooks/ linux-mainline-boot-tries.hook
 logrotate/    log rotation for the maintenance log
 ```
@@ -59,6 +59,23 @@ After 3 failed boots, `systemd-boot` moves the entry to the end.
 Then `linux` boots by itself.
 Each update of `linux-mainline` runs `boot-tries-reset.sh` from a pacman hook.
 That gives the new kernel its 3 tries back.
+`linux` has 3 boot tries too, and `linux-lts` comes last.
+A boot counts as good only once X works.
+`x-boot-check.sh` waits up to 8 minutes for `x-guard.sh` to see a working X.
+If X does not work by then, the PC reboots into the next try.
+A kernel panic reboots the PC after 10 seconds.
+A hard hang stops the hardware watchdog, and the board resets after 2 minutes.
+
+## A planned reboot keeps the session
+
+Run `sudo planned-reboot.sh now` to reboot on purpose.
+It saves the open windows to their own file.
+Each Claude session gets a note that the PC reboots soon.
+After 2 minutes it saves the windows again and turns on a one-time auto login.
+Then it stops the Claude sessions and reboots.
+After the reboot, `session-resume-after-reboot.service` waits for the login.
+It turns the auto login off and opens the saved windows again.
+Each Claude session gets a note to go on.
 
 ## The `home-tidy` tool keeps `~` clean and clear
 

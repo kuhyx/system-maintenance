@@ -13,13 +13,17 @@
 #              open Claude on tty9 with a report and switch to it.
 #   mark-good  Save the stack as good now, without the X check.
 #
-# Test hooks: XG_STATE_DIR XG_XLOG XG_PACMAN XG_CACHE_DIRS XG_DM_START
+# Each X start that works also touches $RUN/x-ok: x-boot-check.sh waits
+# for it before the boot counts as good (boot counting, 2026-12-07).
+#
+# Test hooks: XG_STATE_DIR XG_RUN_DIR XG_XLOG XG_PACMAN XG_CACHE_DIRS XG_DM_START
 # (seconds since boot) XG_BTIME XG_WAIT XG_POLL XG_DM_FAILED_CMD
 # XG_RESTART_CMD XG_CLAUDE_CMD XG_USER XG_VT.
 
 set -euo pipefail
 
 readonly STATE="${XG_STATE_DIR:-/var/lib/x-guard}"
+readonly RUN="${XG_RUN_DIR:-/run/x-guard}"
 readonly XLOG="${XG_XLOG:-/var/log/Xorg.0.log}"
 # /usr/bin/pacman is the digital-wellbeing wrapper; a root repair skips it.
 readonly PACMAN="${XG_PACMAN:-/usr/bin/pacman.orig}"
@@ -206,10 +210,17 @@ EOF
 	chvt "$VT"
 }
 
+# X works on this boot: save the stack, tell x-boot-check.
+x_works() {
+	mark_good
+	mkdir -p "$RUN"
+	touch "$RUN/x-ok"
+}
+
 check() {
 	local tried="no package change (no known good Mesa, or Mesa is the same as when X last worked)"
 	if [[ $(x_state) == good ]]; then
-		mark_good
+		x_works
 		return 0
 	fi
 	say "X failed"
@@ -219,7 +230,7 @@ check() {
 		sleep "$POLL"
 		if [[ $(x_state) == good ]]; then
 			say "X works again after the Mesa fix"
-			mark_good
+			x_works
 			return 0
 		fi
 		say "X still fails after the Mesa fix"

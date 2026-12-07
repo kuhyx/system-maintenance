@@ -34,7 +34,7 @@ readonly ROOT_UNITS=(
 	periodic-system-startup.service hosts-file-monitor.service
 	auto-system-update.service auto-system-update.timer
 	reflector.service.d/retry-on-dns.conf gpu-hang-recover.service
-	x-guard.service
+	x-guard.service x-boot-check.service session-resume-after-reboot.service
 )
 readonly ROOT_ACTIVE=(
 	periodic-system-maintenance.timer auto-system-update.timer
@@ -45,6 +45,9 @@ readonly ROOT_COPIES=(
 	"bin/gpu-hang-recover.sh:/usr/local/bin/gpu-hang-recover.sh"
 	"bin/x-guard.sh:/usr/local/bin/x-guard.sh"
 	"bin/boot-tries-reset.sh:/usr/local/bin/boot-tries-reset.sh"
+	"bin/x-boot-check.sh:/usr/local/bin/x-boot-check.sh"
+	"bin/planned-reboot.sh:/usr/local/bin/planned-reboot.sh"
+	"systemd/system.conf.d/90-watchdog.conf:/etc/systemd/system.conf.d/90-watchdog.conf"
 	"pacman-hooks/linux-mainline-boot-tries.hook:/etc/pacman.d/hooks/linux-mainline-boot-tries.hook"
 	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
 	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
@@ -118,6 +121,10 @@ check_units() {
 		problem "session-resume-snapshot.service (user) not active"
 	# Runs once per display-manager start, so enabled is what to check.
 	systemctl is-enabled --quiet x-guard.service || problem "x-guard.service not enabled"
+	# Both run only on some boots (a boot try left; a planned reboot pending).
+	systemctl is-enabled --quiet x-boot-check.service || problem "x-boot-check.service not enabled"
+	systemctl is-enabled --quiet session-resume-after-reboot.service ||
+		problem "session-resume-after-reboot.service not enabled"
 	for u in "${ROOT_ACTIVE[@]}"; do
 		systemctl is-enabled --quiet "$u" || problem "$u not enabled"
 		systemctl is-active --quiet "$u" || problem "$u not active"

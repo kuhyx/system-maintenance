@@ -182,34 +182,50 @@ def build_snapshot(windows: list[I3Window], terms: dict[str, dict], procs: dict[
 # ---- restore (pure) --------------------------------------------------------
 
 
-def tab_command(tab: dict, shell: str) -> str:
+def tab_command(tab: dict, shell: str, note: str = CONTINUE) -> str:
     cd = f"cd {shlex.quote(tab['cwd'])} 2>/dev/null"
     if not tab.get("claude"):
         return f"{cd}; exec {shell} -i"
     inner = f"claude --resume {shlex.quote(tab['claude'])}"
     if tab.get("busy"):
-        inner += f" {shlex.quote(CONTINUE)}"
+        inner += f" {shlex.quote(note)}"
     return f"{cd}; {shell} -ic {shlex.quote(inner)}; exec {shell} -i"
 
 
-def terminator_json(win: dict, shell: str) -> dict:
+def terminator_json(win: dict, shell: str, note: str = CONTINUE) -> dict:
     """A Terminator --config-json layout: one tab per saved terminal."""
     tabs = win["tabs"]
     label = lambda t: os.path.basename(t["cwd"].rstrip("/")) or t["cwd"]  # noqa: E731
     if len(tabs) == 1:
-        return {"layout": {label(tabs[0]): [{"command": tab_command(tabs[0], shell)}]}}
-    return {"layout": {f"{i} {label(t)}": [{"command": tab_command(t, shell)}]
+        return {"layout": {label(tabs[0]): [{"command": tab_command(tabs[0], shell, note)}]}}
+    return {"layout": {f"{i} {label(t)}": [{"command": tab_command(t, shell, note)}]
                        for i, t in enumerate(tabs, 1)}}
 
 
+def merge_busy(old: dict | None, new: dict) -> dict:
+    """A Claude session busy in OLD stays busy in NEW (planned reboot, 2026-12-07:
+    a session told to wrap up may end its turn before the last snapshot, yet
+    it should still be told to go on after the reboot)."""
+    was = {t["claude"] for w in (old or {}).get("windows", []) if w.get("kind") == "terminator"
+           for t in w["tabs"] if t.get("claude") and t.get("busy")}
+    for w in new.get("windows", []):
+        for t in w.get("tabs", []) if w.get("kind") == "terminator" else []:
+            if t.get("claude") in was:
+                t["busy"] = True
+    return new
+
+
 def restore_plan(snap: dict, *, now: float, shell: str) -> list[Step]:
-    if now - snap.get("taken", 0) > MAX_AGE:
+    """A snapshot may carry its own "max_age" (s) and "note" for busy Claude
+    sessions (planned reboot); else MAX_AGE and CONTINUE (display restart)."""
+    if now - snap.get("taken", 0) > snap.get("max_age", MAX_AGE):
         return []
+    note = snap.get("note", CONTINUE)
     steps: list[Step] = []
     for w in snap.get("windows", []):
         if w["kind"] == "terminator":
             steps.append(Step("terminator", w["workspace"], ["terminator"], wait_class="Terminator",
-                              payload=terminator_json(w, shell)))
+                              payload=terminator_json(w, shell, note)))
         elif w["kind"] == "app":
             steps.append(Step("app", w["workspace"], w["cmdline"], cwd=w.get("cwd"),
                               wait_class=w.get("wm_class")))

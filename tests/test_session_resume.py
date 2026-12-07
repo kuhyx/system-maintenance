@@ -209,3 +209,42 @@ def test_transcript_busy_states() -> None:
     assert sr.transcript_busy([done, prompt]) is True
     assert sr.transcript_busy([tool_use, stop]) is False
     assert sr.transcript_busy([]) is False
+
+
+def busy_snap(busy: bool) -> dict:
+    return {"taken": 1000.0, "windows": [{"kind": "terminator", "workspace": "1", "tabs": [
+        {"cwd": "/p", "claude": "sid", "busy": busy},
+        {"cwd": "/q", "claude": "other", "busy": False}]}]}
+
+
+def test_planned_reboot_snapshot_carries_its_note_and_age() -> None:
+    # 2026-12-07: a planned reboot (with boot tries) can take longer than
+    # MAX_AGE, and busy sessions are told about the reboot, not a GPU fault.
+    s = busy_snap(True) | {"note": "PC rebooted; go on", "max_age": 6 * 3600}
+    plan = sr.restore_plan(s, now=1000.0 + 3 * 3600, shell="/bin/zsh")
+    cmd = plan[0].payload["layout"]["1 p"][0]["command"]
+    assert "PC rebooted; go on" in cmd
+    assert "GPU fault" not in cmd
+    assert sr.restore_plan(s, now=1000.0 + 7 * 3600, shell="/bin/zsh") == []
+
+
+def test_merge_busy_keeps_a_session_busy_that_wrapped_up() -> None:
+    merged = sr.merge_busy(busy_snap(True), busy_snap(False))
+    tabs = merged["windows"][0]["tabs"]
+    assert tabs[0]["busy"] is True
+    assert tabs[1]["busy"] is False
+    assert sr.merge_busy(None, busy_snap(False))["windows"][0]["tabs"][0]["busy"] is False
+
+
+def test_cli_snapshot_out_note_merge_and_restore_path(tmp_path: Path, monkeypatch) -> None:
+    out = tmp_path / "reboot.json"
+    sr.save(busy_snap(True), out)
+    monkeypatch.setattr(sr, "take_snapshot", lambda: busy_snap(False))
+    assert sr.main(["snapshot", "--out", str(out), "--note", "N", "--max-age", "60", "--merge-busy"]) == 0
+    got = sr.load(out)
+    assert got["note"] == "N" and got["max_age"] == 60
+    assert got["windows"][0]["tabs"][0]["busy"] is True
+    seen = []
+    monkeypatch.setattr(sr, "restore", lambda log, path: seen.append(path) or 0)
+    assert sr.main(["restore", "--snapshot", str(out)]) == 0
+    assert seen == [out]

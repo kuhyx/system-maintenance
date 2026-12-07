@@ -51,7 +51,7 @@ EOF
 
 run() { # $1 = mode; env from the caller
 	W="$TMP/w" \
-		XG_STATE_DIR="$TMP/w/state" \
+		XG_STATE_DIR="$TMP/w/state" XG_RUN_DIR="$TMP/w/run" \
 		XG_XLOG="$TMP/w/Xorg.0.log" \
 		XG_PACMAN="$TMP/w/pacman" \
 		XG_CACHE_DIRS="$TMP/w/cache $TMP/w/yay/*" \
@@ -89,9 +89,11 @@ run check || fail "check with a working X must exit 0"
 	fail "the 5 package files of the good stack (implicit layers too) must be kept"
 [[ -z $(find "$TMP/w/state/good" -name '*.sig') ]] || fail "signatures are not package files"
 [[ ! -s "$TMP/w/events" ]] || fail "a working X needs no fix: $(cat "$TMP/w/events")"
+[[ -f $TMP/w/run/x-ok ]] || fail "a working X must touch run/x-ok (x-boot-check waits for it)"
 
 # --- Mesa changed (repo -> mesa-git) and X fails: put the good files back.
 cp -R "$TMP/w/state" "$TMP/good-state"
+rm -rf "$TMP/w/run"
 printf '%s\n' "$git_stack" >"$TMP/w/installed"
 printf '%s\n' "$BAD_LOG" >"$TMP/w/Xorg.0.log"
 FIXED_LOG="$GOOD_LOG" run check || fail "a fixed X must exit 0: $(cat "$TMP/w/stderr")"
@@ -101,6 +103,7 @@ if [[ $(grep -c . "$TMP/w/events") != 2 ]] || ! grep -q '^restart' "$TMP/w/event
 	fail "rollback then one display restart: $(cat "$TMP/w/events")"
 fi
 grep -q claude "$TMP/w/events" && fail "Claude only when the fix did not work"
+[[ -f $TMP/w/run/x-ok ]] || fail "X working after the fix must touch run/x-ok"
 
 # --- No kept files (only a partial set): fall back to the repo Mesa.
 setup "$git_stack"
@@ -116,6 +119,7 @@ cp -R "$TMP/good-state/." "$TMP/w/state/"
 printf '%s\n' "$BAD_LOG" >"$TMP/w/Xorg.0.log"
 FIXED_LOG="$BAD_LOG" run check && fail "X still broken must exit non-zero"
 [[ $(tail -1 "$TMP/w/events") == claude ]] || fail "still broken -> Claude: $(cat "$TMP/w/events")"
+[[ -e $TMP/w/run/x-ok ]] && fail "broken X must not touch run/x-ok"
 grep -q 'glamor initialization failed' "$TMP/w/state/report.txt" ||
 	fail "the report for Claude must hold the X errors"
 grep -q 'mesa-git 27.0.0_devel.1-1' "$TMP/w/state/report.txt" ||
@@ -145,7 +149,7 @@ run check && fail "broken X must exit non-zero"
 # --- X never writes a log for this start (stale log from before): broken.
 setup "$repo_stack"
 printf '%s\n' "$repo_stack" | grep -v mesa-utils >"$TMP/w/state/good.list"
-XG_WAIT=1 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_XLOG="$TMP/w/Xorg.0.log" \
+XG_WAIT=1 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_RUN_DIR="$TMP/w/run" XG_XLOG="$TMP/w/Xorg.0.log" \
 	XG_PACMAN="$TMP/w/pacman" XG_CACHE_DIRS="$TMP/w/cache" XG_DM_START=500 XG_BTIME=0 \
 	XG_POLL=0.1 XG_DM_FAILED_CMD=false XG_RESTART_CMD="echo restart >>$TMP/w/events" \
 	XG_CLAUDE_CMD="echo claude >>$TMP/w/events" bash "$TARGET" check 2>/dev/null &&
@@ -156,7 +160,7 @@ XG_WAIT=1 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_XLOG="$TMP/w/Xorg.0.log" \
 setup "$repo_stack"
 printf '%s\n' "$repo_stack" | grep -v mesa-utils >"$TMP/w/state/good.list"
 printf '[    12.100] X.Org X Server 1.21.1\n' >"$TMP/w/Xorg.0.log"
-XG_WAIT=30 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_XLOG="$TMP/w/Xorg.0.log" \
+XG_WAIT=30 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_RUN_DIR="$TMP/w/run" XG_XLOG="$TMP/w/Xorg.0.log" \
 	XG_PACMAN="$TMP/w/pacman" XG_CACHE_DIRS="$TMP/w/cache" XG_DM_START=0 XG_BTIME=0 \
 	XG_POLL=0.1 XG_DM_FAILED_CMD=true XG_RESTART_CMD=true \
 	XG_CLAUDE_CMD="echo claude >>$TMP/w/events" timeout 10 bash "$TARGET" check 2>/dev/null &&

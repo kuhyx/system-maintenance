@@ -1,0 +1,12 @@
+[Unit]
+Description=After a planned reboot: autologin off again, reopen the saved session
+Documentation=file:///usr/local/bin/planned-reboot.sh
+ConditionPathExists=/var/lib/session-resume/reboot-pending
+After=display-manager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/planned-reboot.sh after-boot
+
+[Install]
+WantedBy=multi-user.target
