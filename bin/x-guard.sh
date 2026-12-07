@@ -35,7 +35,9 @@ readonly CLAUDE_CMD="${XG_CLAUDE_CMD:-claude_on_vt}"
 readonly USER_NAME="${XG_USER:-$(id -nu 1000 2>/dev/null || echo root)}"
 readonly VT="${XG_VT:-9}"
 readonly REPO_SET=(mesa vulkan-nouveau lib32-mesa lib32-vulkan-nouveau)
-readonly STACK_RE='^(lib32-)?(mesa|mesa-git|vulkan-nouveau|vulkan-nouveau-git|vulkan-mesa-layers)$'
+# implicit-layers too: vulkan-nouveau needs it and mesa-git replaces it, so
+# a rollback without its file would miss a dependency.
+readonly STACK_RE='^(lib32-)?(mesa|mesa-git|vulkan-nouveau|vulkan-nouveau-git|vulkan-mesa-layers|vulkan-mesa-implicit-layers)$'
 readonly OK_RE='glamor X acceleration enabled'
 readonly BAD_RE='Fatal server error|glamor initiali[sz]ation failed|Failed to initiali[sz]e glamor'
 

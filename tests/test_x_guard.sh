@@ -66,13 +66,14 @@ repo_stack='mesa 1:26.3.1-3
 vulkan-nouveau 1:26.3.1-3
 lib32-mesa 1:26.3.1-3
 lib32-vulkan-nouveau 1:26.3.1-3
+vulkan-mesa-implicit-layers 1:26.3.1-3
 mesa-utils 9.0.0-7'
 git_stack='mesa-git 27.0.0_devel.1-1
 lib32-mesa-git 27.0.0_devel.1-1'
 
 repo_files() {
 	local p
-	for p in mesa vulkan-nouveau lib32-mesa lib32-vulkan-nouveau; do
+	for p in mesa vulkan-nouveau lib32-mesa lib32-vulkan-nouveau vulkan-mesa-implicit-layers; do
 		touch "$TMP/w/cache/$p-1:26.3.1-3-x86_64.pkg.tar.zst" \
 			"$TMP/w/cache/$p-1:26.3.1-3-x86_64.pkg.tar.zst.sig"
 	done
@@ -84,13 +85,13 @@ repo_files
 run check || fail "check with a working X must exit 0"
 [[ $(cat "$TMP/w/state/good.list") == "$(grep -v mesa-utils <<<"$repo_stack")" ]] ||
 	fail "good.list must hold the Mesa stack (and not mesa-utils): $(cat "$TMP/w/state/good.list")"
-[[ $(find "$TMP/w/state/good" -name '*.pkg.tar.zst' | wc -l) == 4 ]] ||
-	fail "the 4 package files of the good stack must be kept"
-find "$TMP/w/state/good" -name '*.sig' | grep -q . && fail "signatures are not package files"
+[[ $(find "$TMP/w/state/good" -name '*.pkg.tar.zst' | wc -l) == 5 ]] ||
+	fail "the 5 package files of the good stack (implicit layers too) must be kept"
+[[ -z $(find "$TMP/w/state/good" -name '*.sig') ]] || fail "signatures are not package files"
 [[ ! -s "$TMP/w/events" ]] || fail "a working X needs no fix: $(cat "$TMP/w/events")"
 
 # --- Mesa changed (repo -> mesa-git) and X fails: put the good files back.
-cp -r "$TMP/w/state" "$TMP/good-state"
+cp -R "$TMP/w/state" "$TMP/good-state"
 printf '%s\n' "$git_stack" >"$TMP/w/installed"
 printf '%s\n' "$BAD_LOG" >"$TMP/w/Xorg.0.log"
 FIXED_LOG="$GOOD_LOG" run check || fail "a fixed X must exit 0: $(cat "$TMP/w/stderr")"
@@ -111,7 +112,7 @@ grep -qx 'pacman -S --noconfirm --ask 4 mesa vulkan-nouveau lib32-mesa lib32-vul
 
 # --- The fix does not help: Claude opens to fix it.
 setup "$git_stack"
-cp -r "$TMP/good-state/." "$TMP/w/state/"
+cp -R "$TMP/good-state/." "$TMP/w/state/"
 printf '%s\n' "$BAD_LOG" >"$TMP/w/Xorg.0.log"
 FIXED_LOG="$BAD_LOG" run check && fail "X still broken must exit non-zero"
 [[ $(tail -1 "$TMP/w/events") == claude ]] || fail "still broken -> Claude: $(cat "$TMP/w/events")"
