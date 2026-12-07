@@ -248,3 +248,29 @@ def test_cli_snapshot_out_note_merge_and_restore_path(tmp_path: Path, monkeypatc
     monkeypatch.setattr(sr, "restore", lambda log, path: seen.append(path) or 0)
     assert sr.main(["restore", "--snapshot", str(out)]) == 0
     assert seen == [out]
+
+
+def test_restored_program_gets_its_own_scope(tmp_path: Path, monkeypatch) -> None:
+    # 2026-12-07 22:06: after the planned reboot, restore (a user service) opened
+    # all four Terminator windows, then ended; systemd stopped what was left in
+    # the service's cgroup, Terminator with it, and no Claude session came back.
+    # Each program now starts in a scope of its own, outside the service.
+    started = []
+    monkeypatch.setattr(sr.subprocess, "Popen", lambda argv, **kw: started.append(argv))
+    monkeypatch.setattr(sr, "_run", lambda *a, **k: "")
+    monkeypatch.setattr(sr, "_window_ids", lambda *a: set())
+    monkeypatch.setattr(sr.shutil, "which", lambda name: "/usr/bin/" + name)
+    step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
+    sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
+    assert started[0][:4] == ["/usr/bin/systemd-run", "--user", "--scope", "--collect"]
+    assert started[0][-2:] == ["--", "librewolf"]
+
+
+def test_without_systemd_run_the_program_starts_directly(tmp_path: Path, monkeypatch) -> None:
+    started = []
+    monkeypatch.setattr(sr.subprocess, "Popen", lambda argv, **kw: started.append(argv))
+    monkeypatch.setattr(sr, "_window_ids", lambda *a: set())
+    monkeypatch.setattr(sr.shutil, "which", lambda name: None)
+    step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
+    sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
+    assert started == [["librewolf"]]

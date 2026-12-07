@@ -36,6 +36,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -221,6 +222,21 @@ def _window_ids(sock: str, cls: str | None) -> set[int]:
         if tree else set()
 
 
+def own_scope(argv: list[str], env: dict) -> list[str]:
+    """argv started in a systemd user scope of its own, when systemd-run is there.
+
+    restore runs as a user service (gpu-hang-recover, planned-reboot). When it
+    ends, systemd stops whatever is left in the service's cgroup: on
+    2026-12-07 22:06 that closed the Terminator windows restore had just
+    opened. A scope outside the service keeps them.
+    """
+    run = shutil.which("systemd-run")
+    if not run or not env.get("XDG_RUNTIME_DIR"):
+        return list(argv)
+    return [run, "--user", "--scope", "--collect", "--quiet",
+            f"--description=session-resume: {os.path.basename(argv[0])}", "--", *argv]
+
+
 def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> None:
     if step.workspace:
         _run(["i3-msg", "-s", sock, "workspace", step.workspace])
@@ -234,7 +250,7 @@ def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> No
         argv += ["--config-json", path]
     cwd = step.cwd if step.cwd and os.path.isdir(step.cwd) else str(Path.home())
     try:
-        subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True,
+        subprocess.Popen(own_scope(argv, env), cwd=cwd, env=env, start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError as e:
         log(f"could not start {argv[0]}: {e}")
