@@ -339,7 +339,7 @@ def planned_reboot(booted: float) -> bool:
     or restored since this boot."""
     done = STATE / "reboot.restored.json"
     return (PLANNED_PENDING.exists() or (STATE / "reboot.json").exists()
-            or (done.exists() and done.stat().st_mtime >= booted))
+            or (done.exists() and done.stat().st_ctime >= booted))  # rename sets ctime, keeps mtime
 
 
 def restore_boot(log: Callable[[str], None]) -> int:

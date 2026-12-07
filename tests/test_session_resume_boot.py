@@ -83,3 +83,17 @@ def test_snapshot_loop_claims_a_pre_boot_snapshot_before_overwriting(tmp_path: P
     assert sr.main(["snapshot", "--out", str(tmp_path / "snapshot.json")]) == 0
     assert sr.load(tmp_path / "boot.json")["taken"] == 1000.0
     assert sr.load(tmp_path / "snapshot.json")["taken"] == 6000.0
+
+
+def test_boot_restore_sees_a_planned_restore_done_this_boot(tmp_path: Path, monkeypatch) -> None:
+    # The planned restore renames reboot.json when it is done: the rename keeps
+    # the mtime from before the boot, so only the ctime tells it is from this boot.
+    seen = boot_env(tmp_path, monkeypatch)
+    sr.save(busy_snap(True), tmp_path / "snapshot.json")
+    done = tmp_path / "reboot.restored.json"
+    sr.save(busy_snap(True), done)
+    import os
+    os.utime(done, (100.0, 100.0))  # mtime before the boot, ctime now
+    monkeypatch.setattr(sr, "boot_time", lambda: done.stat().st_ctime - 1)
+    assert sr.main(["restore", "--boot"]) == 0
+    assert seen == {}
