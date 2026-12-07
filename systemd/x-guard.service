@@ -1,0 +1,17 @@
+[Unit]
+Description=Check each X start; undo a Mesa change that broke X, else open Claude on tty9
+Documentation=file:///usr/local/bin/x-guard.sh
+After=display-manager.service
+
+[Service]
+# simple, not oneshot: the display manager's start must never wait on it.
+Type=simple
+User=root
+ExecStart=/usr/local/bin/x-guard.sh check
+TimeoutStopSec=30
+Slice=monitors.slice
+Nice=5
+
+[Install]
+# Pulled in by every display-manager start: boot and each restart.
+WantedBy=display-manager.service

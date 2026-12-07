@@ -34,6 +34,7 @@ readonly ROOT_UNITS=(
 	periodic-system-startup.service hosts-file-monitor.service
 	auto-system-update.service auto-system-update.timer
 	reflector.service.d/retry-on-dns.conf gpu-hang-recover.service
+	x-guard.service
 )
 readonly ROOT_ACTIVE=(
 	periodic-system-maintenance.timer auto-system-update.timer
@@ -42,6 +43,7 @@ readonly ROOT_ACTIVE=(
 # Files periodic_gpu_recover.sh copies verbatim: repo path -> installed path.
 readonly ROOT_COPIES=(
 	"bin/gpu-hang-recover.sh:/usr/local/bin/gpu-hang-recover.sh"
+	"bin/x-guard.sh:/usr/local/bin/x-guard.sh"
 	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
 	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
 	"systemd/session-resume-snapshot.service:/etc/systemd/user/session-resume-snapshot.service"
@@ -112,6 +114,8 @@ check_units() {
 	systemctl --user is-active --quiet home-tidy.timer || problem "home-tidy.timer not active"
 	systemctl --user is-active --quiet session-resume-snapshot.service ||
 		problem "session-resume-snapshot.service (user) not active"
+	# Runs once per display-manager start, so enabled is what to check.
+	systemctl is-enabled --quiet x-guard.service || problem "x-guard.service not enabled"
 	for u in "${ROOT_ACTIVE[@]}"; do
 		systemctl is-enabled --quiet "$u" || problem "$u not enabled"
 		systemctl is-active --quiet "$u" || problem "$u not active"

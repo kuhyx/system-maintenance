@@ -9,7 +9,7 @@ This tree shows the parts of the repo.
 ```
 bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               hosts-file-monitor.sh, shutdown-timer-monitor.sh,
-              browser-preexec-wrapper.sh, gpu-hang-recover.sh,
+              browser-preexec-wrapper.sh, gpu-hang-recover.sh, x-guard.sh,
               session_resume.py + _session_resume_core.py,
               the usage_report Python modules,
               and home_tidy.py + its _home_tidy_* modules
@@ -33,6 +33,18 @@ A Claude session comes back with `claude --resume`.
 A Claude session that was at work gets a note to go on.
 A user unit, `session-resume-snapshot`, saves the windows each minute too.
 So a fault that stops `i3` still leaves a fresh list.
+
+## A bad Mesa build no longer leaves you with no screen
+
+The X server draws through Mesa (glamor on zink and NVK).
+A broken `mesa-git` build would stop X from starting.
+`x-guard.sh` checks X each time the display manager starts.
+When X works, it saves the Mesa packages as the last good set.
+When X fails after a Mesa change, it puts the last good set back.
+With no saved files it puts the repo Mesa back.
+Then it restarts the display manager and checks X once more.
+If X still fails, it opens Claude on `tty9` with a report of the logs.
+You see Claude on the screen, and it asks to fix X.
 
 ## The `home-tidy` tool keeps `~` clean and clear
 
