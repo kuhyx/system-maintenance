@@ -1,0 +1,16 @@
+[Unit]
+Description=Restart the display manager when nouveau kills the X server's GPU channel
+After=systemd-journald.service display-manager.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/gpu-hang-recover.sh
+Restart=always
+RestartSec=10
+Slice=monitors.slice
+MemoryMax=50M
+CPUQuota=10%
+
+[Install]
+WantedBy=multi-user.target
