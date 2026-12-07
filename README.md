@@ -18,6 +18,7 @@ bin/lib/      catchup_timer, distro_detect, nvidia_pmon, packages,
               system_services
 systemd/      the units and timers, and system.conf.d/90-watchdog.conf
 pacman-hooks/ linux-mainline-boot-tries.hook
+rescue/       restore.sh, README.txt, AI-HELP.txt for the SystemRescue stick
 logrotate/    log rotation for the maintenance log
 ```
 
@@ -65,6 +66,13 @@ A boot counts as good only once X works.
 If X does not work by then, the PC reboots into the next try.
 A kernel panic reboots the PC after 10 seconds.
 A hard hang stops the hardware watchdog, and the board resets after 2 minutes.
+
+If all of that fails, the SystemRescue stick (label `RESCUE1102`) helps.
+Its first boot menu item runs `rescue/restore.sh` by itself.
+That script makes `linux` the default kernel.
+If `mesa-git` is in place, it puts the repo Mesa back from the stick.
+To update the stick, copy the `rescue/` files to `kuhy-rescue/` on it.
+Copy them to `/boot/rescue/` too.
 
 ## A planned reboot keeps the session
 

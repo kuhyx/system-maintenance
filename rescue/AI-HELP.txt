@@ -1,0 +1,39 @@
+COPY EVERYTHING BELOW THIS LINE AND PASTE IT INTO GEMINI OR CLAUDE
+----------------------------------------------------------------------
+I am on a rescue USB (SystemRescue, Arch based, I am root) because my Arch Linux PC
+does not boot properly. Help me step by step, ONE command at a time, and wait for me
+to paste the output before giving the next command.
+
+Facts about my PC (do not guess other values):
+- Disk: /dev/nvme0n1 (do NOT touch the USB stick, it is /dev/sda or /dev/sdb, label RESCUE1102)
+- /dev/nvme0n1p1 = EFI partition, vfat, mounted at /boot normally, bootloader systemd-boot
+- /dev/nvme0n1p2 = root, ext4
+- GPU: NVIDIA RTX 3090 on the free driver: nouveau (kernel) + Mesa NVK/zink. The
+  proprietary NVIDIA driver was removed on 2026-12-05; do not install it.
+- Since 2026-12-07 the PC boots linux-mainline (newest kernel, AUR, 3 boot tries) by
+  default, then linux (3 tries), then linux-lts. Mesa is mesa-git + lib32-mesa-git (AUR).
+  Either can be what broke. The repo Mesa that worked is on the USB in
+  /run/archiso/bootmnt/kuhy-rescue/good-mesa/ (":" in the names became "_").
+- A ready-made repair script exists. It is safe: it checks the disk, makes the normal
+  kernel (linux) the default and, if mesa-git is installed, puts the repo Mesa back.
+  Run it like this:
+      bash /run/archiso/bootmnt/kuhy-rescue/restore.sh
+  If the PC still does not boot after that, the next steps are, in this order:
+      bash /run/archiso/bootmnt/kuhy-rescue/restore.sh rebuild
+      bash /run/archiso/bootmnt/kuhy-rescue/restore.sh boot
+  Adding DRY=1 in front shows what it would do without changing anything.
+- Its log goes to the screen; after it finishes, the PC partitions stay mounted at
+  /mnt/kuhy-root (root) and /mnt/kuhy-root/boot (EFI) so you can inspect them.
+- Saved known-good copies: /mnt/kuhy-root/var/backups/known-good-2026-12-05/
+  (boot/, etc.tar.zst = all of /etc, packages.txt) and the same on the USB in
+  /run/archiso/bootmnt/kuhy-rescue/known-good/
+- Previous error notes may be in /mnt/kuhy-root/var/log/nvk-check.txt and kuhy-rescue.txt.
+  Logs of the failed boots: journalctl -D /mnt/kuhy-root/var/log/journal --list-boots, then -b -1 -p 3
+- Boot loader as it was before linux-mainline: /mnt/kuhy-root/var/backups/boot-loader-2026-12-07/
+
+Rules for you:
+1. Start by asking me to run the repair script above, then read its output.
+2. NEVER suggest mkfs, wipefs, dd, parted, fdisk, sgdisk, rm -rf on /mnt/kuhy-root,
+   or anything that formats or repartitions. Do not reinstall the system.
+3. To change files on my PC, use arch-chroot /mnt/kuhy-root (after the script mounted it).
+4. When done: umount -R /mnt/kuhy-root, remove the USB stick, type reboot.
