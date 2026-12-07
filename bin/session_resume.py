@@ -23,6 +23,11 @@ A planned reboot (planned-reboot.sh) saves its own file instead:
   snapshot --out FILE --note TEXT --max-age SECONDS [--merge-busy]
   restore --snapshot FILE
 
+After a boot nobody planned (power cut, crash, curfew shutdown), the user
+unit session-resume-boot-restore runs, once per boot:
+  restore --boot   reopen the snapshot taken before this boot (<= 1 day old),
+                   busy Claude sessions told the PC restarted; skipped when a
+                   planned reboot owns the boot
 gpu-hang-recover runs `snapshot` just before the restart and `restore`
 (as a user unit) after the new login. The snapshot lives in
 ~/.local/state/session-resume/snapshot.json; `restore` ignores one older
@@ -51,6 +56,10 @@ from _session_resume_core import (  # noqa: F401  (re-exported for the tests)
     PYG_CLASS,
     SKIP_CLASSES,
     CONTINUE,
+    BOOT_SNAPSHOT,
+    BOOT_MAX_AGE,
+    BOOT_NOTE,
+    boot_skip,
     Proc,
     I3Window,
     Step,
@@ -298,6 +307,68 @@ def restore(log: Callable[[str], None], path: Path = SNAPSHOT) -> int:
     return 0
 
 
+PLANNED_PENDING = Path("/var/lib/session-resume/reboot-pending")
+
+
+def boot_time() -> float:
+    """When this boot started (btime of /proc/stat)."""
+    for line in Path("/proc/stat").read_text().splitlines():
+        if line.startswith("btime "):
+            return float(line.split()[1])
+    raise OSError("no btime in /proc/stat")
+
+
+def boot_id() -> str:
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+
+def claim_boot_snapshot(booted: float) -> None:
+    """Move a snapshot taken before this boot to BOOT_SNAPSHOT, before the
+    snapshot loop of the new login overwrites it. Both the loop and
+    `restore --boot` call this; the rename is atomic, so one of them wins."""
+    snap = load(SNAPSHOT)
+    if snap and snap.get("taken", 0) < booted:
+        try:
+            os.rename(SNAPSHOT, BOOT_SNAPSHOT)
+        except FileNotFoundError:
+            pass
+
+
+def planned_reboot(booted: float) -> bool:
+    """planned-reboot.sh owns this boot: its mark, or its file not yet restored
+    or restored since this boot."""
+    done = STATE / "reboot.restored.json"
+    return (PLANNED_PENDING.exists() or (STATE / "reboot.json").exists()
+            or (done.exists() and done.stat().st_mtime >= booted))
+
+
+def restore_boot(log: Callable[[str], None]) -> int:
+    """At login, once per boot: reopen the session a boot nobody planned ended."""
+    marker = STATE / f"boot-{boot_id()}.done"
+    if marker.exists():
+        log("already ran for this boot")
+        return 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    for old in STATE.glob("boot-*.done"):
+        old.unlink(missing_ok=True)
+    marker.touch()
+    booted = boot_time()
+    claim_boot_snapshot(booted)
+    snap = load(BOOT_SNAPSHOT)
+    reason = boot_skip(snap, boot_time=booted, planned=planned_reboot(booted))
+    if reason:
+        log(f"boot restore skipped: {reason}")
+        if BOOT_SNAPSHOT.exists():
+            BOOT_SNAPSHOT.rename(BOOT_SNAPSHOT.with_suffix(".skipped.json"))
+        return 0
+    assert snap is not None
+    snap["note"] = BOOT_NOTE
+    snap["max_age"] = BOOT_MAX_AGE
+    save(snap, BOOT_SNAPSHOT)
+    log("reopening the session from before this boot")
+    return restore(log, BOOT_SNAPSHOT)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="session-resume", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -310,13 +381,15 @@ def main(argv: list[str] | None = None) -> int:
                     help="a session busy in the --out file already stays busy")
     rp = sub.add_parser("restore")
     rp.add_argument("--snapshot", type=Path, default=SNAPSHOT)
+    rp.add_argument("--boot", action="store_true",
+                    help="at login: reopen the session a boot nobody planned ended (once per boot)")
     a = ap.parse_args(argv)
 
     def log(msg: str) -> None:
         print(f"session-resume: {msg}", file=sys.stderr, flush=True)
 
     if a.cmd == "restore":
-        return restore(log, a.snapshot)
+        return restore_boot(log) if a.boot else restore(log, a.snapshot)
     while True:
         snap = take_snapshot()
         if snap is not None:
@@ -326,6 +399,11 @@ def main(argv: list[str] | None = None) -> int:
                 snap["note"] = a.note
             if a.max_age:
                 snap["max_age"] = a.max_age
+            if a.out == SNAPSHOT:
+                try:
+                    claim_boot_snapshot(boot_time())
+                except OSError:
+                    pass
             save(snap, a.out)
         elif not a.every:
             log("no i3 answered; kept the last snapshot")

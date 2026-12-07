@@ -274,3 +274,4 @@ def test_without_systemd_run_the_program_starts_directly(tmp_path: Path, monkeyp
     step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
     sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
     assert started == [["librewolf"]]
+

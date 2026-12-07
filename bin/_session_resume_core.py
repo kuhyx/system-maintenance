@@ -22,6 +22,30 @@ PYG_CLASS = "pacman-yay-gui"
 SKIP_CLASSES = {"i3bar", PYG_CLASS}
 CONTINUE = ("The display restarted (GPU fault recovery) and this session was "
             "killed mid-work. Continue where you left off.")
+# Restore at login after a boot nobody planned (power cut, crash, a curfew
+# shutdown): kuhy typed "pc got shut down, continue" into ~22 sessions.
+BOOT_SNAPSHOT = STATE / "boot.json"
+BOOT_MAX_AGE = 24 * 3600
+BOOT_NOTE = ("The PC shut down or restarted (not planned) and this session was stopped "
+             "mid-work. Continue where you left off; first check that what you had "
+             "running (builds, servers, jobs) is still running.")
+
+
+def boot_skip(snap: dict | None, *, boot_time: float, planned: bool) -> str | None:
+    """Why a boot restore must not reopen SNAP (None: go ahead).
+
+    Only a snapshot from before this boot counts: one taken since is a GPU-fault
+    restart, which gpu-hang-recover restores itself. A planned reboot restores
+    its own file (planned-reboot.sh after-boot)."""
+    if planned:
+        return "a planned reboot restores this boot"
+    if not snap:
+        return "no snapshot from before this boot"
+    if snap.get("taken", 0) >= boot_time:
+        return "the snapshot is from this boot"
+    if boot_time - snap.get("taken", 0) > BOOT_MAX_AGE:
+        return "the snapshot is older than a day"
+    return None
 
 
 @dataclass(frozen=True)

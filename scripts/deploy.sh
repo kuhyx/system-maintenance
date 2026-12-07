@@ -52,6 +52,7 @@ readonly ROOT_COPIES=(
 	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
 	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
 	"systemd/session-resume-snapshot.service:/etc/systemd/user/session-resume-snapshot.service"
+	"systemd/session-resume-boot-restore.service:/etc/systemd/user/session-resume-boot-restore.service"
 )
 
 problems=()
@@ -119,6 +120,9 @@ check_units() {
 	systemctl --user is-active --quiet home-tidy.timer || problem "home-tidy.timer not active"
 	systemctl --user is-active --quiet session-resume-snapshot.service ||
 		problem "session-resume-snapshot.service (user) not active"
+	# Runs once per login and ends, so enabled is what to check.
+	systemctl --user is-enabled --quiet session-resume-boot-restore.service ||
+		problem "session-resume-boot-restore.service (user) not enabled"
 	# Runs once per display-manager start, so enabled is what to check.
 	systemctl is-enabled --quiet x-guard.service || problem "x-guard.service not enabled"
 	# Both run only on some boots (a boot try left; a planned reboot pending).

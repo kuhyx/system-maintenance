@@ -1,0 +1,15 @@
+[Unit]
+Description=After a boot nobody planned, reopen the windows and Claude sessions from before it
+Documentation=file:///usr/local/lib/session-resume/session_resume.py
+# 2026-12-07: kuhy typed "pc got shut down, continue" into ~22 sessions. At
+# each login this reopens the snapshot session-resume-snapshot took before
+# the boot; once per boot, so a GPU-fault restart (restored by
+# gpu-hang-recover) or a planned reboot (planned-reboot.sh) is left alone.
+Before=session-resume-snapshot.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/session-resume restore --boot
+
+[Install]
+WantedBy=default.target

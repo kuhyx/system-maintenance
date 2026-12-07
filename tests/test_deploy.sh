@@ -80,7 +80,8 @@ install_everything() {
 	cp "$LIVE_REPO/pacman-hooks/linux-mainline-boot-tries.hook" "$SYSROOT/etc/pacman.d/hooks/"
 	cp "$LIVE_REPO/bin/session_resume.py" "$LIVE_REPO/bin/_session_resume_core.py" \
 		"$SYSROOT/usr/local/lib/session-resume/"
-	cp "$LIVE_REPO/systemd/session-resume-snapshot.service" "$SYSROOT/etc/systemd/user/"
+	cp "$LIVE_REPO/systemd/session-resume-snapshot.service" \
+		"$LIVE_REPO/systemd/session-resume-boot-restore.service" "$SYSROOT/etc/systemd/user/"
 }
 
 run_deploy() {
