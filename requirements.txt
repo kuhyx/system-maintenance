@@ -6,4 +6,4 @@
 pytest==9.2.0
 kuhy-credit @ git+https://github.com/kuhyx/utils@kuhy-credit-v0.3.4#subdirectory=kuhy_credit
 # Type checker (Astral's ty)
-ty==1.3.0
+ty==1.4.0
