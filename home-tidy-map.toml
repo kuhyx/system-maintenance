@@ -14,8 +14,8 @@
 "awesome-mcp-explorer" = "src/awesome-mcp-explorer"
 "betting-sim" = "src/betting-sim"
 "car-rental-sim" = "src/car-rental-sim"
-"control-panel" = "src/control-panel"
-"CV" = "src/CV"
+"control-panel" = "src/digital-wellbeing/control-panel"
+"CV" = "src/personal-website/CV"
 "diet-guard" = "src/diet-guard"
 "digital-wellbeing" = "src/digital-wellbeing"
 "dufs-cloud" = "src/dufs-cloud"
@@ -25,7 +25,7 @@
 "habit_stack" = "src/habit_stack"
 "home-guard" = "src/home-guard"
 "home_inventory" = "src/home_inventory"
-"hosts-blocker" = "src/hosts-blocker"
+"hosts-blocker" = "src/digital-wellbeing/hosts-blocker"
 "hotline3d/hotline-kernel" = "src/hotline-kernel"
 "i3wm-mcp" = "src/i3wm-mcp"
 "infakt-pipeline" = "src/infakt-pipeline"
@@ -184,7 +184,7 @@
 # Names that no longer exist in ~ but are still referenced (pre-existing
 # breakage found by the audit). Rewritten like map entries, never moved.
 [aliases]
-"linux-configuration/hosts" = "src/hosts-blocker"
+"linux-configuration/hosts" = "src/digital-wellbeing/hosts-blocker"
 "linux-configuration" = "src/testsAndMisc/linux_configuration"
 "crdt-sync" = "src/utils/crdt-sync"
 "crdt_sync_dart" = "src/utils/crdt_sync_dart"
