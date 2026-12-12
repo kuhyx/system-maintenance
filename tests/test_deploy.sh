@@ -54,9 +54,9 @@ install_everything() {
 	cp "$LIVE_REPO/systemd/home-tidy.timer" "$unit_dir/home-tidy.timer"
 	sed -e "s|__PACMAN_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_pacman_wrapper.sh|g" \
 		-e "s|__MAKEPKG_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_makepkg_wrapper.sh|g" \
-		-e "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/hosts-blocker/install.sh|g" \
+		-e "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/digital-wellbeing/hosts-blocker/install.sh|g" \
 		"$LIVE_REPO/bin/periodic-system-maintenance.sh" >"$SYSROOT/usr/local/bin/periodic-system-maintenance.sh"
-	sed "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/hosts-blocker/install.sh|g" \
+	sed "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/digital-wellbeing/hosts-blocker/install.sh|g" \
 		"$LIVE_REPO/bin/hosts-file-monitor.sh" >"$SYSROOT/usr/local/bin/hosts-file-monitor.sh"
 	sed "s|__ACTUAL_USER__|$(id -un)|g" \
 		"$LIVE_REPO/bin/auto-system-update.sh" >"$SYSROOT/usr/local/bin/auto-system-update.sh"

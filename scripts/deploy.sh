@@ -84,7 +84,7 @@ refresh_home_tidy() {
 render_root_script() {
 	sed -e "s|__PACMAN_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_pacman_wrapper.sh|g" \
 		-e "s|__MAKEPKG_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_makepkg_wrapper.sh|g" \
-		-e "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/hosts-blocker/install.sh|g" \
+		-e "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/digital-wellbeing/hosts-blocker/install.sh|g" \
 		-e "s|__ACTUAL_USER__|$(id -un)|g" \
 		"$LIVE_REPO/bin/$1"
 }
