@@ -78,6 +78,16 @@ grep -q 'kill\|reboot' "$W/events" && fail "nothing stopped or rebooted: $(cat "
 [[ ! -e $W/home/.claude/cache/reboot-notice.json ]] || fail "notice taken back"
 [[ ! -e $W/state/reboot-pending && ! -e $W/lightdm/91.conf ]] || fail "no pending mark, no autologin"
 
+# --- the default check gets the user, the notice id and the grace (2026-12-13:
+# it got none, runuser failed and the reboot could only wait and cancel).
+reset
+mkdir -p "$W/bin"
+printf '#!/bin/bash\necho "runuser $*" >>%s\n' "$W/events" >"$W/bin/runuser"
+chmod +x "$W/bin/runuser"
+PATH="$W/bin:$PATH" UNW='unwarned_as_user "$@"' SEAT="kuhy 3" run now --grace 9 || fail "default check: $(cat "$W/out")"
+grep -q '^runuser -u kuhy -- env HOME=.* /usr/local/bin/session-resume unwarned --notice-id [0-9]* --grace 9$' "$W/events" ||
+	fail "default check passes user, id, grace: $(cat "$W/events")"
+
 # --- now with nobody logged in: just reboot, no autologin, nothing pending.
 reset
 SEAT="" run now --grace 0 || fail "now without a login must exit 0"
