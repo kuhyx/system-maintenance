@@ -102,15 +102,26 @@ def descendants(kids: dict[int, list[int]], pid: int) -> list[int]:
 
 
 def terminal_shells(procs: dict[int, Proc]) -> dict[str, int]:
-    """TERMINATOR_UUID -> the terminal's top process (its parent lacks the uuid)."""
+    """TERMINATOR_UUID -> the terminal's top process (its parent lacks the uuid).
+
+    A child of Terminator itself wins over an orphan that kept the uuid in its
+    environment (2026-12-13: an Xvfb started from a Claude tab outlived its
+    parent, was reparented to init, had a lower pid than the tab's shell and
+    hid the tab's Claude session from the planned-reboot snapshot).
+    """
     shells: dict[str, int] = {}
+    orphans: dict[str, int] = {}
     for p in sorted(procs.values(), key=lambda p: p.pid):
         if not p.term_uuid:
             continue
         parent = procs.get(p.ppid)
-        if parent is None or parent.term_uuid != p.term_uuid:
+        if parent is not None and parent.term_uuid == p.term_uuid:
+            continue
+        if parent is not None and any("terminator" in a for a in parent.cmdline[:2]):
             shells.setdefault(p.term_uuid, p.pid)
-    return shells
+        else:
+            orphans.setdefault(p.term_uuid, p.pid)
+    return {**orphans, **shells}
 
 
 def tab_entry(procs: dict[int, Proc], kids: dict[int, list[int]], shell: int,

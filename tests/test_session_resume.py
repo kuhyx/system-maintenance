@@ -82,6 +82,21 @@ def test_terminator_windows_keep_their_workspace_and_tabs() -> None:
     assert b["tabs"] == [{"cwd": "/home/u/src/c", "claude": "sid-c", "busy": False}]
 
 
+def test_orphan_with_the_tab_uuid_does_not_hide_the_tab_shell() -> None:
+    # 2026-12-13: an Xvfb started from a Claude tab, reparented to init, with a
+    # lower pid than the tab's shell, made the tab look like it had no Claude.
+    ps = procs_fixture()
+    ps[50] = proc(50, 1, ["Xvfb", ":96"], "/home/u/src/b", uuid="urn:uuid:t2")
+    s = sr.build_snapshot(I3_WINDOWS, TERMS, ps, SESSIONS, now=0.0, i3_pid=1)
+    tabs = [t for w in s["windows"] if w["kind"] == "terminator" for t in w["tabs"]]
+    assert {"cwd": "/home/u/src/b", "claude": "sid-b", "busy": True} in tabs
+
+
+def test_orphan_alone_still_counts_as_the_tab() -> None:
+    ps = {50: proc(50, 1, ["Xvfb", ":96"], "/home/u/src/x", uuid="urn:uuid:t9")}
+    assert sr.terminal_shells(ps) == {"urn:uuid:t9": 50}
+
+
 def test_spinner_glyphs_do_not_break_the_title_match() -> None:
     assert sr.norm_title("◐ fix the build") == sr.norm_title("◑ fix the build")
     assert sr.norm_title("✳ Claude Code") == "claude code"
