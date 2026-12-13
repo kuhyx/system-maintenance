@@ -22,6 +22,7 @@ Each comes back on the i3 workspace it was on.
 A planned reboot (planned-reboot.sh) saves its own file instead:
   snapshot --out FILE --note TEXT --max-age SECONDS [--merge-busy]
   restore --snapshot FILE
+  unwarned --notice-id ID --grace SECONDS   (_session_resume_unwarned.py)
 
 After a boot nobody planned (power cut, crash, curfew shutdown), the user
 unit session-resume-boot-restore runs, once per boot:
@@ -41,7 +42,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,6 +49,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
+from _session_resume_unwarned import check_unwarned
 from _session_resume_core import (  # noqa: F401  (re-exported for the tests)
     MAX_AGE,
     STATE,
@@ -70,6 +71,7 @@ from _session_resume_core import (  # noqa: F401  (re-exported for the tests)
     tab_entry,
     split_cmdline,
     transcript_busy,
+    own_scope,
     i3_windows,
     build_snapshot,
     tab_command,
@@ -231,21 +233,6 @@ def _window_ids(sock: str, cls: str | None) -> set[int]:
         if tree else set()
 
 
-def own_scope(argv: list[str], env: dict) -> list[str]:
-    """argv started in a systemd user scope of its own, when systemd-run is there.
-
-    restore runs as a user service (gpu-hang-recover, planned-reboot). When it
-    ends, systemd stops whatever is left in the service's cgroup: on
-    2026-12-07 22:06 that closed the Terminator windows restore had just
-    opened. A scope outside the service keeps them.
-    """
-    run = shutil.which("systemd-run")
-    if not run or not env.get("XDG_RUNTIME_DIR"):
-        return list(argv)
-    return [run, "--user", "--scope", "--collect", "--quiet",
-            f"--description=session-resume: {os.path.basename(argv[0])}", "--", *argv]
-
-
 def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> None:
     if step.workspace:
         _run(["i3-msg", "-s", sock, "workspace", step.workspace])
@@ -383,11 +370,16 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--snapshot", type=Path, default=SNAPSHOT)
     rp.add_argument("--boot", action="store_true",
                     help="at login: reopen the session a boot nobody planned ended (once per boot)")
+    up = sub.add_parser("unwarned")
+    up.add_argument("--notice-id", required=True)
+    up.add_argument("--grace", type=float, default=120)
     a = ap.parse_args(argv)
 
     def log(msg: str) -> None:
         print(f"session-resume: {msg}", file=sys.stderr, flush=True)
 
+    if a.cmd == "unwarned":
+        return check_unwarned(a.notice_id, a.grace, read_sessions)
     if a.cmd == "restore":
         return restore_boot(log) if a.boot else restore(log, a.snapshot)
     while True:

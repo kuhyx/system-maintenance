@@ -51,6 +51,7 @@ readonly ROOT_COPIES=(
 	"pacman-hooks/linux-mainline-boot-tries.hook:/etc/pacman.d/hooks/linux-mainline-boot-tries.hook"
 	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
 	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
+	"bin/_session_resume_unwarned.py:/usr/local/lib/session-resume/_session_resume_unwarned.py"
 	"systemd/session-resume-snapshot.service:/etc/systemd/user/session-resume-snapshot.service"
 	"systemd/session-resume-boot-restore.service:/etc/systemd/user/session-resume-boot-restore.service"
 )

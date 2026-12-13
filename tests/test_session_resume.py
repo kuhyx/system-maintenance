@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import _session_resume_core as core
 import session_resume as sr
 
 HOME = "/home/u"
@@ -274,7 +275,7 @@ def test_restored_program_gets_its_own_scope(tmp_path: Path, monkeypatch) -> Non
     monkeypatch.setattr(sr.subprocess, "Popen", lambda argv, **kw: started.append(argv))
     monkeypatch.setattr(sr, "_run", lambda *a, **k: "")
     monkeypatch.setattr(sr, "_window_ids", lambda *a: set())
-    monkeypatch.setattr(sr.shutil, "which", lambda name: "/usr/bin/" + name)
+    monkeypatch.setattr(core.shutil, "which", lambda name: "/usr/bin/" + name)
     step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
     sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
     assert started[0][:4] == ["/usr/bin/systemd-run", "--user", "--scope", "--collect"]
@@ -285,8 +286,7 @@ def test_without_systemd_run_the_program_starts_directly(tmp_path: Path, monkeyp
     started = []
     monkeypatch.setattr(sr.subprocess, "Popen", lambda argv, **kw: started.append(argv))
     monkeypatch.setattr(sr, "_window_ids", lambda *a: set())
-    monkeypatch.setattr(sr.shutil, "which", lambda name: None)
+    monkeypatch.setattr(core.shutil, "which", lambda name: None)
     step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
     sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
     assert started == [["librewolf"]]
-

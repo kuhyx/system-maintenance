@@ -5,14 +5,19 @@
 # every running Claude session is told, then stopped, and that after the
 # reboot everything comes back by itself. Run as root:
 #
-#   planned-reboot.sh now [--grace SECONDS] [--reason TEXT]
+#   planned-reboot.sh now [--grace SECONDS] [--max-wait SECONDS] [--reason TEXT]
 #       1. saves the open windows (session-resume snapshot, own file), with
 #          which Claude sessions were busy;
 #       2. writes the reboot notice: each Claude session sees it once, on
 #          its next prompt or tool call (cc_continue_gate.py), and can save
 #          its notes;
-#       3. waits SECONDS (default 120), saves the windows again (a session
-#          busy at step 1 stays busy, so it is told to go on afterwards);
+#       3. waits until every busy Claude session has read the notice and
+#          had --grace SECONDS (default 120) since (2026-12-13: a session
+#          inside one long command had not read it 60 s before the stop);
+#          if one has not within --max-wait (default 1800), the reboot is
+#          cancelled and the notice taken back;
+#          then saves the windows again (a session busy at step 1 stays
+#          busy, so it is told to go on afterwards);
 #       4. turns on a one-shot autologin, marks the reboot as pending,
 #          stops the Claude processes and reboots.
 #   planned-reboot.sh after-boot
@@ -35,6 +40,8 @@ readonly PENDING="$STATE/reboot-pending"
 readonly AUTOLOGIN_CONF="${PR_AUTOLOGIN_CONF:-/etc/lightdm/lightdm.conf.d/91-planned-reboot-autologin.conf}"
 readonly SEAT_CMD="${PR_SEAT_CMD:-seat_login}"
 readonly SR_CMD="${PR_SR_CMD:-sr_as_user}"
+readonly UNWARNED_CMD="${PR_UNWARNED_CMD:-unwarned_as_user}"
+readonly WAIT_POLL="${PR_WAIT_POLL:-10}"
 readonly KILL_CMD="${PR_KILL_CMD:-pkill -TERM -u \"\$1\" -x claude; sleep 10; pkill -KILL -u \"\$1\" -x claude; true}"
 readonly REBOOT_CMD="${PR_REBOOT_CMD:-sync; systemctl reboot}"
 readonly LOGIN_WAIT="${PR_LOGIN_WAIT:-1800}"
@@ -42,7 +49,7 @@ readonly POLL="${PR_POLL:-1}"
 # Boot tries (3 per kernel) and their X checks can take a while.
 readonly MAX_AGE=$((6 * 3600))
 # --reason says why (default: new kernel and Mesa); the sessions read it.
-before() { echo "PLANNED REBOOT of the PC in about 2 minutes (kuhy asked for it: $1). Finish or pause your current step now: write what a successor needs into your notes or handoff file and do not start long commands. This session will be stopped, then resumed by itself after the reboot."; }
+before() { echo "PLANNED REBOOT of the PC in about $2 seconds (kuhy asked for it: $1). Finish or pause your current step now: write what a successor needs into your notes or handoff file and do not start long commands. This session will be stopped, then resumed by itself after the reboot."; }
 after() { echo "The PC was rebooted on purpose (planned: $1) and this session was stopped mid-work. Continue where you left off; first check that what you had running (builds, servers, jobs) is still running."; }
 
 say() { echo "planned-reboot: $*" >&2; }
@@ -67,7 +74,14 @@ sr_as_user() {
 	fi
 }
 
-export -f seat_login sr_as_user
+# Busy Claude sessions of $1 not yet told of notice $2 (or told < $3 s ago):
+# prints them, fails while any is left.
+unwarned_as_user() {
+	runuser -u "$1" -- env HOME="$(getent passwd "$1" | cut -d: -f6)" \
+		/usr/local/bin/session-resume unwarned --notice-id "$2" --grace "$3"
+}
+
+export -f seat_login sr_as_user unwarned_as_user
 
 home_of() { echo "${PR_HOME:-$(getent passwd "$1" | cut -d: -f6)}"; }
 
@@ -77,20 +91,21 @@ sr() { # $1 = user, rest = session-resume args
 
 snapshot_file() { echo "$(home_of "$1")/.local/state/session-resume/reboot.json"; }
 
-notice() { # $1 = user, $2 = grace seconds, $3 = reason
+notice() { # $1 = user, $2 = id, $3 = seconds it stays good, $4 = grace, $5 = reason
 	local f
 	f="$(home_of "$1")/.claude/cache/reboot-notice.json"
 	mkdir -p "$(dirname "$f")"
 	printf '{"id": "%s", "until": %s, "text": "%s"}\n' \
-		"$(date +%s)" "$(($(date +%s) + $2 + 600))" "$(before "$3")" >"$f"
+		"$2" "$(($(date +%s) + $3))" "$(before "$5" "$4")" >"$f"
 	chown "$1:" "$f" "$(dirname "$f")" 2>/dev/null || true
 }
 
 now() {
-	local grace=120 reason="new kernel and Mesa" user snap
+	local grace=120 maxwait=1800 reason="new kernel and Mesa" user snap id left waited=0
 	while (($#)); do
 		case $1 in
 		--grace) grace=$2 ;;
+		--max-wait) maxwait=$2 ;;
 		--reason) reason=${2//[\"\\]/} ;;
 		*) say "unknown option $1" && return 2 ;;
 		esac
@@ -102,9 +117,19 @@ now() {
 	else
 		snap=$(snapshot_file "$user")
 		sr "$user" snapshot --out "$snap" --note "$(after "$reason")" --max-age "$MAX_AGE"
-		notice "$user" "$grace" "$reason"
-		say "told the Claude sessions; rebooting in ${grace}s"
-		sleep "$grace"
+		id=$(date +%s)
+		notice "$user" "$id" "$((maxwait + grace + 600))" "$grace" "$reason"
+		say "told the Claude sessions; waiting until each busy one has read it and had ${grace}s"
+		until left=$(bash -c "$UNWARNED_CMD" _ "$user" "$id" "$grace"); do
+			if ((waited >= maxwait)); then
+				rm -f "$(home_of "$user")/.claude/cache/reboot-notice.json"
+				say "reboot cancelled: not every busy Claude session read the notice within ${maxwait}s: ${left//$'\n'/; }"
+				return 1
+			fi
+			((waited % 60 == 0)) && say "waiting for: ${left//$'\n'/; }"
+			sleep "$WAIT_POLL"
+			waited=$((waited + WAIT_POLL))
+		done
 		sr "$user" snapshot --out "$snap" --note "$(after "$reason")" --max-age "$MAX_AGE" --merge-busy
 		mkdir -p "$STATE" "$(dirname "$AUTOLOGIN_CONF")"
 		printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$user" >"$AUTOLOGIN_CONF"
@@ -143,7 +168,7 @@ now)
 	;;
 after-boot) after_boot ;;
 *)
-	echo "usage: $0 now [--grace SECONDS] [--reason TEXT] | after-boot" >&2
+	echo "usage: $0 now [--grace SECONDS] [--max-wait SECONDS] [--reason TEXT] | after-boot" >&2
 	exit 2
 	;;
 esac

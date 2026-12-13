@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -154,6 +155,21 @@ def transcript_busy(entries: list[dict]) -> bool:
         texts = [b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
         return not any(t.startswith("[Request interrupted") for t in texts)
     return False
+
+
+def own_scope(argv: list[str], env: dict) -> list[str]:
+    """argv started in a systemd user scope of its own, when systemd-run is there.
+
+    restore runs as a user service (gpu-hang-recover, planned-reboot). When it
+    ends, systemd stops whatever is left in the service's cgroup: on
+    2026-12-07 22:06 that closed the Terminator windows restore had just
+    opened. A scope outside the service keeps them.
+    """
+    run = shutil.which("systemd-run")
+    if not run or not env.get("XDG_RUNTIME_DIR"):
+        return list(argv)
+    return [run, "--user", "--scope", "--collect", "--quiet",
+            f"--description=session-resume: {os.path.basename(argv[0])}", "--", *argv]
 
 
 def i3_windows(tree: dict, pid_of: Callable[[int], int | None]) -> list[I3Window]:

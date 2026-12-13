@@ -23,6 +23,7 @@ run() { # $@ = args; SEAT = what the seat command prints
 	PR_STATE_DIR="$W/state" PR_AUTOLOGIN_CONF="$W/lightdm/91.conf" PR_HOME="$W/home" \
 		PR_SEAT_CMD="echo '${SEAT:-}'" PR_SR_CMD="echo sr >>$W/events; echo" \
 		PR_KILL_CMD="echo kill \$1 >>$W/events" PR_REBOOT_CMD="echo reboot >>$W/events" \
+		PR_UNWARNED_CMD="${UNW:-true}" PR_WAIT_POLL=1 \
 		PR_LOGIN_WAIT="${WAIT:-3}" PR_POLL=0.1 \
 		bash "$TARGET" "$@" >"$W/out" 2>&1
 }
@@ -41,7 +42,7 @@ grep -qx 'autologin-user=kuhy' "$W/lightdm/91.conf" || fail "one-shot autologin 
 
 # The two snapshot calls: own file, after-reboot note, long max age; the second merges busy.
 PR_STATE_DIR="$W/state" PR_AUTOLOGIN_CONF="$W/lightdm/91.conf" PR_HOME="$W/home" \
-	PR_SEAT_CMD="echo 'kuhy 3'" PR_SR_CMD="printf '%s|' >>$W/args" PR_KILL_CMD=true \
+	PR_SEAT_CMD="echo 'kuhy 3'" PR_SR_CMD="printf '%s|' >>$W/args" PR_KILL_CMD=true PR_UNWARNED_CMD=true \
 	PR_REBOOT_CMD=true bash "$TARGET" now --grace 0 2>/dev/null
 grep -q "kuhy|snapshot|--out|$W/home/.local/state/session-resume/reboot.json|--note|The PC was rebooted on purpose" "$W/args" ||
 	fail "snapshot args: $(cat "$W/args")"
@@ -56,6 +57,26 @@ python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["text"]; assert "NVI
 reset
 SEAT="kuhy 3" run now --bogus x && fail "unknown option must fail"
 [[ ! -s $W/events ]] || fail "unknown option must not reboot"
+
+# --- now waits until every busy session has read the notice (2026-12-13).
+reset
+echo 0 >"$W/n"
+UNW="n=\$(cat $W/n); echo \$((n + 1)) >$W/n; echo unw \$1 \$2 \$3 >>$W/events; ((n >= 2)) || { echo 'cont-auto-x: not told yet'; false; }" \
+	SEAT="kuhy 3" run now --grace 7 || fail "now must reboot once all are told: $(cat "$W/out")"
+[[ $(grep -c '^unw kuhy [0-9]* 7$' "$W/events") == 3 ]] || fail "polled until ready: $(cat "$W/events")"
+[[ $(tail -n 2 "$W/events") == $'kill kuhy\nreboot' ]] || fail "reboots after the wait: $(cat "$W/events")"
+grep -q 'waiting for: cont-auto-x: not told yet' "$W/out" || fail "says whom it waits for"
+id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$W/home/.claude/cache/reboot-notice.json")
+grep -q "^unw kuhy $id 7$" "$W/events" || fail "asks about the notice it wrote"
+
+# --- a session never told within --max-wait: no reboot, notice taken back.
+reset
+UNW="echo 'cont-auto-y: not told yet'; false" SEAT="kuhy 3" run now --max-wait 0 &&
+	fail "an untold session must cancel the reboot"
+grep -q 'reboot cancelled.*cont-auto-y: not told yet' "$W/out" || fail "says why: $(cat "$W/out")"
+grep -q 'kill\|reboot' "$W/events" && fail "nothing stopped or rebooted: $(cat "$W/events")"
+[[ ! -e $W/home/.claude/cache/reboot-notice.json ]] || fail "notice taken back"
+[[ ! -e $W/state/reboot-pending && ! -e $W/lightdm/91.conf ]] || fail "no pending mark, no autologin"
 
 # --- now with nobody logged in: just reboot, no autologin, nothing pending.
 reset
