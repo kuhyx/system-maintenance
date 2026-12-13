@@ -35,6 +35,7 @@ grep -q '"text": "PLANNED REBOOT' "$W/home/.claude/cache/reboot-notice.json" ||
 	fail "notice file for the Claude sessions"
 [[ $(cat "$W/events") == $'sr\nsr\nkill kuhy\nreboot' ]] ||
 	fail "order: snapshot, snapshot, stop Claude, reboot: $(cat "$W/events")"
+grep -q 'new kernel and Mesa' "$W/home/.claude/cache/reboot-notice.json" || fail "default reason"
 grep -qx 'autologin-user=kuhy' "$W/lightdm/91.conf" || fail "one-shot autologin for kuhy"
 [[ $(cat "$W/state/reboot-pending") == kuhy ]] || fail "reboot-pending names the user"
 
@@ -46,6 +47,15 @@ grep -q "kuhy|snapshot|--out|$W/home/.local/state/session-resume/reboot.json|--n
 	fail "snapshot args: $(cat "$W/args")"
 grep -q -- '--max-age|21600|--merge-busy|' "$W/args" || fail "second snapshot merges busy: $(cat "$W/args")"
 [[ $(grep -o -- '--merge-busy' "$W/args" | wc -l) == 1 ]] || fail "only the second snapshot merges"
+
+# --- now --reason: the sessions are told why (quotes cannot break the JSON).
+reset
+SEAT="kuhy 3" run now --reason 'NVIDIA "driver"' --grace 0 || fail "now --reason must exit 0: $(cat "$W/out")"
+python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["text"]; assert "NVIDIA driver" in t, t' \
+	"$W/home/.claude/cache/reboot-notice.json" || fail "reason in the notice"
+reset
+SEAT="kuhy 3" run now --bogus x && fail "unknown option must fail"
+[[ ! -s $W/events ]] || fail "unknown option must not reboot"
 
 # --- now with nobody logged in: just reboot, no autologin, nothing pending.
 reset

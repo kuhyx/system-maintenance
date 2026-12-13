@@ -5,7 +5,7 @@
 # every running Claude session is told, then stopped, and that after the
 # reboot everything comes back by itself. Run as root:
 #
-#   planned-reboot.sh now [--grace SECONDS]
+#   planned-reboot.sh now [--grace SECONDS] [--reason TEXT]
 #       1. saves the open windows (session-resume snapshot, own file), with
 #          which Claude sessions were busy;
 #       2. writes the reboot notice: each Claude session sees it once, on
@@ -41,8 +41,9 @@ readonly LOGIN_WAIT="${PR_LOGIN_WAIT:-1800}"
 readonly POLL="${PR_POLL:-1}"
 # Boot tries (3 per kernel) and their X checks can take a while.
 readonly MAX_AGE=$((6 * 3600))
-readonly BEFORE="PLANNED REBOOT of the PC in about 2 minutes (kuhy asked for it: new kernel and Mesa). Finish or pause your current step now: write what a successor needs into your notes or handoff file and do not start long commands. This session will be stopped, then resumed by itself after the reboot."
-readonly AFTER="The PC was rebooted on purpose (planned: new kernel and Mesa) and this session was stopped mid-work. Continue where you left off; first check that what you had running (builds, servers, jobs) is still running."
+# --reason says why (default: new kernel and Mesa); the sessions read it.
+before() { echo "PLANNED REBOOT of the PC in about 2 minutes (kuhy asked for it: $1). Finish or pause your current step now: write what a successor needs into your notes or handoff file and do not start long commands. This session will be stopped, then resumed by itself after the reboot."; }
+after() { echo "The PC was rebooted on purpose (planned: $1) and this session was stopped mid-work. Continue where you left off; first check that what you had running (builds, servers, jobs) is still running."; }
 
 say() { echo "planned-reboot: $*" >&2; }
 
@@ -76,28 +77,35 @@ sr() { # $1 = user, rest = session-resume args
 
 snapshot_file() { echo "$(home_of "$1")/.local/state/session-resume/reboot.json"; }
 
-notice() { # $1 = user, $2 = grace seconds
+notice() { # $1 = user, $2 = grace seconds, $3 = reason
 	local f
 	f="$(home_of "$1")/.claude/cache/reboot-notice.json"
 	mkdir -p "$(dirname "$f")"
 	printf '{"id": "%s", "until": %s, "text": "%s"}\n' \
-		"$(date +%s)" "$(($(date +%s) + $2 + 600))" "$BEFORE" >"$f"
+		"$(date +%s)" "$(($(date +%s) + $2 + 600))" "$(before "$3")" >"$f"
 	chown "$1:" "$f" "$(dirname "$f")" 2>/dev/null || true
 }
 
 now() {
-	local grace=120 user snap
-	[[ ${1:-} == --grace ]] && grace=$2
+	local grace=120 reason="new kernel and Mesa" user snap
+	while (($#)); do
+		case $1 in
+		--grace) grace=$2 ;;
+		--reason) reason=${2//[\"\\]/} ;;
+		*) say "unknown option $1" && return 2 ;;
+		esac
+		shift 2
+	done
 	read -r user _ <<<"$(bash -c "$SEAT_CMD" || true)" || true
 	if [[ -z ${user:-} ]]; then
 		say "nobody is logged in on the screen; rebooting without a session to save"
 	else
 		snap=$(snapshot_file "$user")
-		sr "$user" snapshot --out "$snap" --note "$AFTER" --max-age "$MAX_AGE"
-		notice "$user" "$grace"
+		sr "$user" snapshot --out "$snap" --note "$(after "$reason")" --max-age "$MAX_AGE"
+		notice "$user" "$grace" "$reason"
 		say "told the Claude sessions; rebooting in ${grace}s"
 		sleep "$grace"
-		sr "$user" snapshot --out "$snap" --note "$AFTER" --max-age "$MAX_AGE" --merge-busy
+		sr "$user" snapshot --out "$snap" --note "$(after "$reason")" --max-age "$MAX_AGE" --merge-busy
 		mkdir -p "$STATE" "$(dirname "$AUTOLOGIN_CONF")"
 		printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$user" >"$AUTOLOGIN_CONF"
 		echo "$user" >"$PENDING"
@@ -135,7 +143,7 @@ now)
 	;;
 after-boot) after_boot ;;
 *)
-	echo "usage: $0 now [--grace SECONDS] | after-boot" >&2
+	echo "usage: $0 now [--grace SECONDS] [--reason TEXT] | after-boot" >&2
 	exit 2
 	;;
 esac
