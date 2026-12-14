@@ -362,6 +362,7 @@ soundtouch
 source-highlight
 sqlcipher
 sshpass
+steam
 steam-devices
 stress-ng
 stunnel
