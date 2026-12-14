@@ -52,6 +52,8 @@ install_everything() {
 	mkdir -p "$unit_dir" "$SYSROOT/usr/local/bin" "$SYSROOT/etc/systemd/system"
 	sed "s|__REPO__|$LIVE_REPO|g" "$LIVE_REPO/systemd/home-tidy.service" >"$unit_dir/home-tidy.service"
 	cp "$LIVE_REPO/systemd/home-tidy.timer" "$unit_dir/home-tidy.timer"
+	sed "s|__REPO__|$LIVE_REPO|g" "$LIVE_REPO/systemd/pkgsync.service" >"$unit_dir/pkgsync.service"
+	cp "$LIVE_REPO/systemd/pkgsync.timer" "$unit_dir/pkgsync.timer"
 	sed -e "s|__PACMAN_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_pacman_wrapper.sh|g" \
 		-e "s|__MAKEPKG_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_makepkg_wrapper.sh|g" \
 		-e "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/digital-wellbeing/hosts-blocker/install.sh|g" \

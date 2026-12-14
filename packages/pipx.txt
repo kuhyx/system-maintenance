@@ -1,0 +1,6 @@
+# pkgsync list: one package per line, `name` or `name <source>` (bin/pkgsync.py)
+claude-workspace-optimizer
+mitmproxy
+mypy
+pylint
+pytest

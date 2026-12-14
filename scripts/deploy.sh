@@ -81,6 +81,17 @@ refresh_home_tidy() {
 	bash "$LIVE_REPO/bin/install_home_tidy.sh"
 }
 
+pkgsync_units_current() {
+	cmp -s <(sed "s|__REPO__|$LIVE_REPO|g" "$LIVE_REPO/systemd/pkgsync.service") "$UNIT_DIR/pkgsync.service" &&
+		cmp -s "$LIVE_REPO/systemd/pkgsync.timer" "$UNIT_DIR/pkgsync.timer"
+}
+
+refresh_pkgsync() {
+	pkgsync_units_current && return 0
+	echo "pkgsync units drifted; reinstalling"
+	bash "$LIVE_REPO/bin/install_pkgsync.sh"
+}
+
 # Same substitutions setup_periodic_system.sh / periodic_browser.sh apply.
 render_root_script() {
 	sed -e "s|__PACMAN_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_pacman_wrapper.sh|g" \
@@ -119,6 +130,8 @@ check_units() {
 	local u
 	home_tidy_units_current || problem "home-tidy user units differ from the repo"
 	systemctl --user is-active --quiet home-tidy.timer || problem "home-tidy.timer not active"
+	pkgsync_units_current || problem "pkgsync user units differ from the repo"
+	systemctl --user is-active --quiet pkgsync.timer || problem "pkgsync.timer not active"
 	systemctl --user is-active --quiet session-resume-snapshot.service ||
 		problem "session-resume-snapshot.service (user) not active"
 	# Runs once per login and ends, so enabled is what to check.
@@ -140,6 +153,7 @@ main() {
 	if [[ ${1:-} != --check ]]; then
 		update_checkout
 		refresh_home_tidy
+		refresh_pkgsync
 	fi
 	check_checkout
 	check_root_files

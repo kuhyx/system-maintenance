@@ -1,0 +1,3 @@
+# pkgsync list: one package per line, `name` or `name <source>` (bin/pkgsync.py)
+apkeep
+counts

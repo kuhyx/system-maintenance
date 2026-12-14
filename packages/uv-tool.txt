@@ -1,0 +1,9 @@
+# pkgsync list: one package per line, `name` or `name <source>` (bin/pkgsync.py)
+blender-mcp ~/testsAndMisc/third_party/mcp/blender-mcp
+coverage
+gdtoolkit
+pre-commit
+projectmem ~/mcp-servers/servers/projectmem
+python-miio git+https://github.com/rytilahti/python-miio
+ruff
+wander-agent ~/testsAndMisc/third_party/mcp/wander-agent

@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly pkgsync: one package list for every PC
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1h
+AccuracySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

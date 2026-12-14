@@ -1,0 +1,13 @@
+[Unit]
+Description=pkgsync: keep this PC on the shared package list (packages/)
+Documentation=file://__REPO__/bin/pkgsync.py
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 __REPO__/bin/pkgsync.py sync
+# Exit 1 = a step failed; the report says which (~/.local/state/pkgsync/report.txt).
+SuccessExitStatus=1
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2h

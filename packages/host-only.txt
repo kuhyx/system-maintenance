@@ -1,0 +1,24 @@
+# pkgsync never syncs a package that matches one of these glob patterns:
+# they depend on the hardware or the boot setup of one PC.
+# GPU drivers and the GPU stack
+nvidia*
+lib32-nvidia*
+cuda*
+xf86-video-*
+mesa-git
+lib32-mesa-git
+vulkan-radeon
+vulkan-intel
+vulkan-nouveau
+# CPU microcode and firmware
+*-ucode
+linux-firmware*
+# kernels, their headers and out-of-tree modules
+linux
+linux-headers
+linux-lts*
+linux-mainline*
+linux-libre*
+linux-zen*
+*-dkms
+*-dkms-git
