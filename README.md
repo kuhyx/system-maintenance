@@ -148,6 +148,9 @@ The `~/.local/state/pkgsync/report.txt` file says what the last run did.
 - `bin/pkgsync.py diff` shows what this PC lacks and what only it has.
 - `bin/pkgsync.py save` writes the lists from this PC.
 - `bin/install_pkgsync.sh` sets up the timer; `scripts/deploy.sh` does it too.
+- A new PC needs just this one line.
+  It gets this repo, sets up the timer and runs it once:
+  `curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/scripts/pkgsync_bootstrap.sh | bash`
 
 ## One script sets up the tool
 
