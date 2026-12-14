@@ -127,6 +127,7 @@ gst-plugins-base
 gtk-doc
 gvfs-mtp
 hdf5
+headsetcontrol
 hspell
 htop
 i3-wm
