@@ -28,6 +28,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -288,7 +289,12 @@ def cmd_diff(runner: Run) -> int:
 
 def cmd_sync(runner: Run) -> int:
     report: list[str] = []
+    # Retried once: a fetch running at the same moment (deploy.sh's) can make
+    # pull fail with "Cannot rebase onto multiple branches".
     code, out = git("pull", "-q", "--rebase", "--autostash")
+    if code != 0:
+        time.sleep(30)
+        code, out = git("pull", "-q", "--rebase", "--autostash")
     if code != 0:
         report.append("git pull FAILED (syncing the local copy) " + out.strip()[-300:])
     state_path = STATE_DIR / "last.json"
