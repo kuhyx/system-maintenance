@@ -365,6 +365,7 @@ sqlcipher
 sshpass
 steam
 steam-devices
+strace
 stress-ng
 stunnel
 suitesparse
