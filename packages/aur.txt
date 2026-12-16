@@ -1,6 +1,4 @@
 # pkgsync list: one package per line, `name` or `name <source>` (bin/pkgsync.py)
-0ad-data-git
-0ad-git
 a52dec-git
 afdko
 amf-headers-git
