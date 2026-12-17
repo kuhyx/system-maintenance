@@ -167,7 +167,11 @@ lib32-libpulse
 lib32-libxcomposite
 lib32-libxinerama
 lib32-mangohud
+lib32-mesa
 lib32-ocl-icd
+lib32-vulkan-mesa-implicit-layers
+lib32-vulkan-mesa-layers
+lib32-vulkan-nouveau
 libaec
 libavtp
 libc++
@@ -212,6 +216,7 @@ mariadb
 marker
 maven
 memtest86+
+mesa
 meson
 mingw-w64-gcc
 mitmproxy
@@ -400,6 +405,8 @@ vim
 virtiofsd
 vkmark
 vtk
+vulkan-mesa-implicit-layers
+vulkan-mesa-layers
 vulkan-validation-layers
 waifu2x-ncnn-vulkan
 wasm-bindgen
