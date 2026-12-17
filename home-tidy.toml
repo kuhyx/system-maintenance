@@ -47,8 +47,10 @@ dry_run_hours_after_install = 24
 [bridges]
 # Symlinks left at old paths after the migration. Filled by `migrate
 # --apply`; empty means no bridges exist.
-expires = ""
-paths = []
+# cs2-coach (2026-12-17): the live checkout moved from ~/cs2-coach to
+# ~/src/cs2-coach while agents and the coach still held the old path.
+expires = "2027-01-07"
+paths = ["cs2-coach"]
 [xdg]
 # user-dirs.dirs values the migration writes. The bug being fixed: every
 # one of these pointed at "$HOME/", which is why Steam launchers and app
