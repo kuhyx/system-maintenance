@@ -328,6 +328,7 @@ python-ufoprocessor
 python-vdf
 python-websocket-client
 python-websockets
+python-xlib
 python-zopfli
 python-zstandard
 qbittorrent
