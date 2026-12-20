@@ -54,6 +54,7 @@ datamash
 dbeaver
 ddcutil
 devtools
+dex
 distcc
 djvulibre
 dkms
@@ -75,6 +76,7 @@ electron
 element-desktop
 embree
 enet
+error: could not open file /var/lib/pacman/local/dex-0.10.1-1/desc: No such file or directory
 espeak-ng
 ethtool
 evince
