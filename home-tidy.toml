@@ -244,14 +244,13 @@ restart_user_units = [
   "freedays-sync.service", "workout-locker.service", "workout-sync.service",
   "screen-locker-web.service", "diet-guard-gate.service", "diet-guard-sync.service",
   "home-guard-gate.service", "leetcode-guard.service", "leetcode-guard-web.service",
-  "wake-alarm-trigger.service", "steam-backlog-enforcer-web.service",
+  "wake-alarm-trigger.service",
   "signal-bot.service", "signal-bot-manage.service", "signal-api-watchdog.service",
   "signal-jsonrpc-rebind.service", "kcd2-dice-build.service",
 ]
 # Not listed on purpose: claude-remote-control.service (would cut the live
-# remote session) and steam-backlog-enforcer.service (never bounce the
-# enforcer while Steam runs) — both pick up the new paths on their next
-# natural restart; their unit files are rewritten like every other.
+# remote session); it picks up the new paths on its next natural restart;
+# its unit file is rewritten like every other.
 restart_sudo_units = [
   "dufs.service", "media-cloud-sync.path", "media-organizer.service",
   "nftables-drift.timer",
@@ -282,7 +281,7 @@ user = [
   "~/src/screen-locker/.venv/bin/python -V",
   "~/src/signal-bot/.venv/bin/python -V",
   "~/vendor/aseprite-mcp/.venv/bin/python -V",
-  "python3 -c 'import screen_locker, diet_guard, home_guard, leetcode_guard, wake_alarm, steam_backlog_enforcer'",
+  "python3 -c 'import screen_locker, diet_guard, home_guard, leetcode_guard, wake_alarm'",
   "python3 -c 'import screen_locker, sys; sys.exit(0 if screen_locker.__file__.startswith(sys.argv[1]) else 1)' ~/src/screen-locker",
   "go env GOPATH",
   "i3-msg -t get_version",
