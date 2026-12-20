@@ -18,6 +18,7 @@ cachyos-ananicy-rules-git
 citybound-bin
 claude-code-ui
 claudette-git
+cloudflare-warp-bin
 cppreference
 daggerfall-unity-bin
 deadascend
