@@ -45,6 +45,15 @@ def test_readers() -> None:
     assert pkgsync.read_cargo("g v1.0.0 (git+https://h/g#ab):\n") == {"g": "--git https://h/g"}
 
 
+def test_pacman_complaint_is_not_a_package() -> None:
+    # 2026-12-20: a broken local db entry made pacman print this on stderr and
+    # it was written into packages/pacman.txt as a package to install.
+    out = "dex\nerror: could not open file /var/lib/pacman/local/dex-0.10.1-1/desc: No such file or directory\ngtk3\n"
+    assert pkgsync.read_pacman(out) == {"dex": "", "gtk3": ""}
+    assert pkgsync.read_pacman("lib32-gcc-libs\nlibsigc++\nr\n7zip\n") == {
+        "lib32-gcc-libs": "", "libsigc++": "", "r": "", "7zip": ""}
+
+
 def test_uv_receipts(tmp_path: Path) -> None:
     for name, req in {
         "ruff": '{ name = "ruff", specifier = "==0.1" }',

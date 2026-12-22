@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 import tomllib
 from pathlib import Path
 
 HOME = Path.home()
 Specs = dict[str, str]  # name -> install source ("" = the name itself)
+# What pacman lets a package be called: no space, no colon.
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9@_+][A-Za-z0-9@._+-]*")
 
 
 def lines(text: str) -> list[str]:
@@ -15,7 +18,9 @@ def lines(text: str) -> list[str]:
 
 
 def read_pacman(out: str) -> Specs:
-    return {name: "" for name in lines(out)}
+    """`pacman -Qq...` -> names. pacman's own complaints come in the same text
+    (run() joins stderr); a line that is no package name is one of those."""
+    return {name: "" for name in lines(out) if PACKAGE_NAME.fullmatch(name)}
 
 
 def read_flatpak(out: str) -> Specs:
