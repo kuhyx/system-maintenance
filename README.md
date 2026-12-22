@@ -152,6 +152,46 @@ The `~/.local/state/pkgsync/report.txt` file says what the last run did.
   It gets this repo, sets up the timer and runs it once:
   `curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/scripts/pkgsync_bootstrap.sh | bash`
 
+## One line sets up a whole new PC
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/run_all.sh | bash
+```
+
+The `run_all.sh` script works on a fresh `Arch` PC and on the `Arch` USB stick.
+Each step first checks what is there.
+It acts only on what is missing, so you can run it again at any time.
+It works in these stages, in this order.
+
+- `disk` runs only on the USB stick, as `root`.
+  It asks which disk to erase, and you type the name of the disk in full.
+  It asks for a password, puts `Arch` on the disk and makes the user.
+  It copies the Wi-Fi you joined with `iwctl`.
+  Then you pull the stick out and reboot.
+  The rest runs by itself the first time you log in.
+- `base` gets `git`, `gh`, `yay` and the build tools.
+- `repos` gets each repo that is not here yet.
+  Sign in with `gh auth login` first, or it gets just the public ones.
+- `tune` fits the PC to its hardware.
+  It reads the RAM, the CPU threads and the GPU.
+  It sets up `zram` swap at the size that fits the RAM.
+  A PC with less than 12 GB of RAM also gets `systemd-oomd`.
+  That ends the one app that eats the memory before the whole PC stalls.
+- `packages` turns on `multilib` and runs `pkgsync`.
+- `install` runs the local installer of each repo.
+  The `setup/repos.conf` file holds one line for each repo.
+  A repo with no line gets just what its lock files name.
+  A repo that needs a big GPU is left out on a PC with none.
+- `verify` checks for failed units, free memory and free disk.
+
+These lines show the other ways to run it.
+
+- `run_all.sh tune verify` runs just the stages you name.
+- `run_all.sh --dry-run` changes nothing and says what is missing.
+- `RUN_ALL_ROLE=main` also sets up the services that are tied to one account.
+  Leave it out on a second PC, so that two PCs do not answer as one.
+- `RUN_ALL_WIPE_DISK=/dev/sda` and `RUN_ALL_PASSWORD` make the `disk` stage ask nothing.
+
 ## One script sets up the tool
 
 ```bash
