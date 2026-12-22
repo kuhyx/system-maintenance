@@ -266,6 +266,10 @@ The new PC also shuts the door on its own after 24 hours.
 
 The new PC makes the first call through plain `http`.
 So you use the door on your home network only.
+The main PC may use `nftables` to block each call from your home network.
+Then the door adds one rule to `nftables`.
+The rule lets your home network reach the port of the door.
+The door takes the rule out when it shuts.
 
 - `python3 setup/yoga_door.py status` prints the state of the door.
 - `python3 setup/yoga_door.py reset` makes a new code and a new key.

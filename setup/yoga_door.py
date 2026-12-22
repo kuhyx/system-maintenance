@@ -5,19 +5,19 @@ This PC has no way into a new PC. So the owner types one line there:
 
     curl <this PC>:7411/y | sudo bash -s <code>
 
-GET /y is setup/yoga_bootstrap.sh with the door's public ssh key in it: it
-lets this PC in over ssh, with sudo and no password while the setup runs.
-Then it POSTs /hello: its user, its ssh host key and a hash that
-proves it has the code (the code itself is never sent). A right hash pins
-that host key, closes the door and opens ONE Claude session on
-setup/yoga_session_prompt.txt. Ten wrong hashes lock the door.
+GET /y is setup/yoga_bootstrap.sh with the door's public ssh key: it lets
+this PC in over ssh, with sudo and no password while the setup runs. Then
+it POSTs /hello: its user, its ssh host key and a hash that proves it has
+the code (never the code). A right hash pins that host key, closes the
+door and opens ONE Claude session on setup/yoga_session_prompt.txt. Ten
+wrong hashes lock the door.
 
 yoga_door.py <command>:
-    serve     the door (systemd/yoga-door.service runs this)
-    line      print the line to type on the new PC
-    status    open, paired (and with whom) or locked
-    reset     forget the PC, the key and the code: a new start
-    ssh [-tt] -- <command>   run a command on the paired PC
+    serve     the door (systemd/yoga-door.service)
+    line      the line to type on the new PC
+    status    open, paired or locked
+    reset     forget the PC, the key and the code
+    ssh [-tt] -- <command>   run it on the paired PC
 
 State: ~/.local/state/yoga-door ($YOGA_DOOR_STATE). Home network only.
 """
@@ -87,7 +87,7 @@ def code() -> str:
 
 
 def public_key() -> str:
-    """The door's own key pair, made on first use (no comment part)."""
+    """The door's key pair, made on first use."""
     key = state_dir() / "id_ed25519"
     if not key.is_file():
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "yoga-door", "-f", str(key)],
@@ -108,8 +108,8 @@ def digest(*parts: str) -> str:
 
 
 def lan() -> tuple[str, ipaddress.IPv4Network]:
-    """This PC's home address and network: the card with the default route
-    (a real one, no VPN)."""
+    """This PC's home address and network: the real card (no VPN) with
+    the default route."""
     def ip_json(*args: str) -> list:
         return json.loads(subprocess.run(["ip", "-j", "-4", *args], capture_output=True, text=True,
                                          check=True, timeout=10).stdout or "[]")
@@ -190,7 +190,7 @@ class Door(BaseHTTPRequestHandler):
         form = parse_qs(self.rfile.read(size).decode("utf-8", "replace"))
         user, hostkey, nonce, mac = (form.get(k, [""])[0] for k in ("user", "hostkey", "nonce", "mac"))
         with self.server.lock:
-            if paired():  # a knock that raced the first
+            if paired():  # a second knock
                 return self.reply(403, "the door is closed\n")
             if not (USER_RE.fullmatch(user) and KEY_RE.fullmatch(hostkey) and MAC_RE.fullmatch(mac)
                     and nonce in self.server.nonces):
@@ -238,8 +238,8 @@ def pair(user: str, peer: str, hostkey: str, ssh_target: str = "") -> Path:
 
 
 def session_env() -> dict[str, str]:
-    """The door may have started at boot, before the desktop: take the
-    display the user manager has now, so the session gets a window."""
+    """A door started at boot has no display: take the one the user
+    manager has now, so the session gets a window."""
     env = dict(os.environ)
     out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True, check=False)
     for line in out.stdout.splitlines():
@@ -251,12 +251,12 @@ def session_env() -> dict[str, str]:
 
 def launch(prompt: Path) -> int:
     """Open the one Claude session in a systemd scope of its own (it outlives
-    this service). $YOGA_DOOR_LAUNCH: another command (tests)."""
+    this service). $YOGA_DOOR_LAUNCH: tests."""
     custom = os.environ.get("YOGA_DOOR_LAUNCH")
     launcher = Path.home() / ".claude/scripts/cc_continue_launch.py"
     if custom:
         argv = [*shlex.split(custom), str(prompt), str(REPO)]
-    elif launcher.is_file():  # a terminal window, else headless
+    elif launcher.is_file():  # a window, else headless
         argv = [sys.executable, str(launcher), str(prompt), str(REPO)]
     else:
         claude = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
@@ -284,9 +284,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
         allow = allow or str(net)
     public_key(), code()
     server = DoorServer((bind, args.port), ipaddress.ip_network(allow or f"{bind}/32", strict=False), args.ssh_target)
+    fw = None if args.bind else subprocess.Popen(
+        [sys.executable, str(REPO / "setup/yoga_door_fw.py"), "keep", str(server.allow), str(args.port)])
     log(f"the door is open on {bind}:{args.port} for {server.allow}")
     server.serve_forever()
     server.server_close()
+    if fw:
+        fw.terminate()
     return launch(STATE / "yoga-setup.md") if server.let_in else 0
 
 
@@ -322,7 +326,7 @@ def ssh_argv(info: dict, flags: list[str], command: list[str]) -> list[str]:
 def cmd_ssh(args: argparse.Namespace) -> int:
     info = paired()
     if not info or not read("known_hosts"):
-        print("yoga-door: no PC is paired: no pinned host to reach", file=sys.stderr)
+        print("yoga-door: no PC is paired", file=sys.stderr)
         return 1
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     os.execvp("ssh", ssh_argv(info, ["-tt"] if args.tt else [], command))
@@ -335,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     serve = sub.add_parser("serve")
     serve.add_argument("--allow", help="net that may knock")
-    serve.add_argument("--ssh-target", default="", help="HOST:PORT (a test VM)")
+    serve.add_argument("--ssh-target", default="", help="HOST:PORT (tests)")
     serve.set_defaults(fn=cmd_serve)
     sub.add_parser("line").set_defaults(fn=lambda a: print(the_line(a.bind, a.port)) or 0)
     sub.add_parser("status").set_defaults(fn=cmd_status)

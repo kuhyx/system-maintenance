@@ -40,6 +40,8 @@ main() {
     systemctl --user enable yoga-door.service
     systemctl --user restart yoga-door.service
     python3 "$REPO/setup/yoga_door.py" status
+    # A firewall that drops the knock is said here, not found out on the new PC.
+    python3 "$REPO/setup/yoga_door_fw.py" check || true
 }
 
 main "$@"

@@ -10,6 +10,9 @@ ExecStart=/usr/bin/python3 __REPO__/setup/yoga_door.py serve
 Restart=on-failure
 RestartSec=30
 Environment=SHELL=%s
+# The door holds one firewall rule while it is open (setup/yoga_door_fw.py):
+# take it out also when the door was killed.
+ExecStopPost=-/usr/bin/python3 __REPO__/setup/yoga_door_fw.py close
 
 [Install]
 WantedBy=default.target
