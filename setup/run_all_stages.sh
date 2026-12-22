@@ -120,6 +120,7 @@ file_hint() {
     case "$1" in
         .config/crdt-sync/*) printf 'copy ~/.config/crdt-sync from the main PC' ;;
         */firebase_auth.json) printf 'cd %s/utils/crdt-sync && python3 -m tool.seed_session --help' "$SRC" ;;
+        */signal-bot/.env) printf 'cd %s/signal-bot && bash scripts/register_bot.sh' "$SRC" ;;
         *) printf 'make it, or copy it from the main PC' ;;
     esac
 }

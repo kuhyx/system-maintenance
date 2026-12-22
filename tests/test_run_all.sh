@@ -119,6 +119,7 @@ has_tty() { return 1; }
 [[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == \
 	*"you      a waits for ~/.config/home_guard/firebase_auth.json: cd "*"tool.seed_session"* ]] || fail "file need"
 [[ "$(file_hint .config/crdt-sync/firebase.json)" == *"from the main PC"* ]] || fail "hint for a config"
+[[ "$(file_hint src/signal-bot/.env)" == *"register_bot.sh" ]] || fail "hint for the bot account"
 mkdir -p "$HOME/.config/home_guard"
 : >"$HOME/.config/home_guard/firebase_auth.json"
 [[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == *"done     install a"* ]] ||
