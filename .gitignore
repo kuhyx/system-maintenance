@@ -83,3 +83,6 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+
+# Output of scripts/build_site_app.sh.
+build/

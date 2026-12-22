@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System maintenance — Arch PC upkeep planner</title>
+<meta name="description" content="Plan an Arch PC's upkeep in the browser: tidy a home folder (dry run), sync package lists, build systemd timers.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>System maintenance</h1>
+  <p>Upkeep for an Arch PC, planned in your browser. Nothing here changes a computer, and what you paste stays on this device.</p>
+  <nav role="tablist">
+    <button role="tab" data-tab="tidy">Home tidy</button>
+    <button role="tab" data-tab="pkg">Packages</button>
+    <button role="tab" data-tab="timers">Config &amp; timers</button>
+  </nav>
+  <p id="status" role="status">Loading Python…</p>
+</header>
+<main>
+<section id="tidy">
+  <h2>What would move where</h2>
+  <p>A dry run of <code>home-tidy</code>: stray entries in <code>~</code> go to <code>~/inbox</code>. The listing below is an invented sample.</p>
+  <details><summary>Use your own home folder</summary>
+    <p>Run this in your home folder and paste the output, or load it from a file. A plain list of names (<code>ls -p</code>) also works, without sizes and dates.</p>
+    <pre id="find-cmd">find . -mindepth 1 \( -name .git -printf '%y\t0\t%T@\t%P\n' -prune \) -o \( -name '.*' -prune \) -o -printf '%y\t%s\t%T@\t%P\n' &gt; listing.txt</pre>
+    <button data-copy="find-cmd">Copy command</button>
+  </details>
+  <div class="row">
+    <label class="btn">Open listing file<input id="listing-file" type="file" accept=".txt,.tsv,text/plain" hidden></label>
+    <label class="btn" id="folder-label">Pick a folder<input id="folder" type="file" webkitdirectory hidden></label>
+    <button id="sample">Sample</button>
+    <button id="clear-listing">Clear</button>
+  </div>
+  <label>Listing<textarea id="listing" rows="8" spellcheck="false" wrap="off"></textarea></label>
+  <details><summary>Rules</summary>
+    <label>Allowed in ~ (space separated)<input data-setting="allow" autocapitalize="off"></label>
+    <label>Folders that may hold only git repos<input data-setting="git_only" autocapitalize="off"></label>
+    <div class="grid">
+      <label>Leave entries younger than (min)<input data-setting="grace_minutes" type="number" min="0"></label>
+      <label>Never move more than (MB)<input data-setting="max_megabytes" type="number" min="0"></label>
+      <label>…or more entries than<input data-setting="max_entries" type="number" min="0"></label>
+      <label>Nag about inbox items after (days)<input data-setting="inbox_nag_days" type="number" min="0"></label>
+    </div>
+  </details>
+  <div id="tidy-out" aria-live="polite"></div>
+</section>
+
+<section id="pkg">
+  <h2>One package list for every PC</h2>
+  <p>A plan of <code>pkgsync sync</code>: what it would install, remove and add to the shared list. The first values are invented.</p>
+  <label>Package manager<select id="manager"></select></label>
+  <p>On this PC, paste the output of <code id="pkg-cmd"></code> <button data-copy="pkg-cmd">Copy</button></p>
+  <label>Installed here<textarea id="installed" rows="6" spellcheck="false"></textarea></label>
+  <label>Shared list (<code id="list-name"></code>)<textarea id="listed" rows="6" spellcheck="false"></textarea></label>
+  <details><summary>Never synced (hardware and boot packages)</summary>
+    <label>Glob patterns<textarea id="patterns" rows="6" spellcheck="false"></textarea></label>
+  </details>
+  <div id="pkg-out" aria-live="polite"></div>
+  <div class="row">
+    <button id="remember">I ran these: remember this sync</button>
+    <button id="forget">Forget last sync</button>
+    <button id="pkg-clear">Clear</button>
+    <button id="pkg-sample">Sample</button>
+  </div>
+</section>
+
+<section id="timers">
+  <h2>Your config and systemd timers</h2>
+  <p>Builds a zip from your Home tidy rules and package lists, with the repo's own units.</p>
+  <fieldset><legend>Timers</legend>
+    <label class="check"><input type="checkbox" data-unit="home-tidy"> home-tidy — hourly sweep and lint</label>
+    <label class="check"><input type="checkbox" data-unit="pkgsync"> pkgsync — hourly package sync</label>
+    <label class="check"><input type="checkbox" data-unit="auto-system-update"> auto-system-update — daily full upgrade (root)</label>
+  </fieldset>
+  <label>Where you clone the repo<input id="repo" autocapitalize="off" placeholder="%h/src/system-maintenance"></label>
+  <label>Your user name (for AUR updates)<input id="user" autocapitalize="off" placeholder="YOUR_USER"></label>
+  <label class="check"><input type="checkbox" id="with-lists"> Include my package lists</label>
+  <div class="row"><button id="download">Download zip</button></div>
+  <h3>home-tidy.toml</h3>
+  <pre id="toml"></pre>
+</section>
+</main>
+<footer><a href="https://github.com/kuhyx/system-maintenance">Source on GitHub</a></footer>
+<script src="/apps/shared/pyodide/pyodide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
