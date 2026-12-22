@@ -153,6 +153,30 @@ mkdir -p "$RUN_ALL_SRC/b/page"
 [[ "$(install_repo b - '[[ -f page/out && -z "$(cd page && find src -newer out -print -quit)" ]]' 'false')" == \
 	*"ok       install b"* ]] || fail "a build that is newer than its code is left alone"
 
+# --- a folder with no GitHub repo is ignored --------------------------------
+# new_repo <name> [origin]: a git folder with one commit.
+new_repo() {
+	git init -q "$RUN_ALL_SRC/$1"
+	git -C "$RUN_ALL_SRC/$1" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
+	[[ -z "${2:-}" ]] || git -C "$RUN_ALL_SRC/$1" remote add origin "$2"
+}
+new_repo c https://github.com/kuhyx/c
+new_repo d https://projects.blender.org/lab/d.git
+on_github "$RUN_ALL_SRC/c" || fail "an https GitHub origin"
+git -C "$RUN_ALL_SRC/c" remote set-url origin git@github.com:kuhyx/c.git
+on_github "$RUN_ALL_SRC/c" || fail "an ssh GitHub origin"
+on_github "$RUN_ALL_SRC/a" && fail "a folder with no origin has no GitHub repo"
+on_github "$RUN_ALL_SRC/d" && fail "an origin at another host is not a GitHub repo"
+# Two names that have a line in setup/repos.conf: one never pushed, one on GitHub.
+new_repo book-guard
+new_repo cs2-guard https://github.com/kuhyx/cs2-guard
+out="$(DRY=1 stage_install)"
+[[ "$out" == *"skip     book-guard (no GitHub repo)"* ]] || fail "a line in repos.conf must not install a folder with no GitHub repo"
+[[ "$out" == *"missing  install cs2-guard"* ]] || fail "a GitHub repo with a line is installed"
+[[ "$out" == *"missing  install c"$'\n'* ]] || fail "a GitHub repo with no line gets its dependencies"
+[[ "$out" == *"skip     3 folders with no GitHub repo: a b d"* ]] || fail "folders with no GitHub repo are left alone: $out"
+[[ "$out" != *"install a"* && "$out" != *"install d"* ]] || fail "a folder with no GitHub repo must not be installed"
+
 # --- packages held at one version -------------------------------------------
 as_root() { "$@"; }
 PACMAN_CONF="$TMP_DIR/pacman.conf"

@@ -182,12 +182,18 @@ install_repo() {
         "cd '$dir' && timeout $fg 3600 bash -c $(printf '%q' "$act") $io && git rev-parse HEAD >'$STATE/installed/$repo'"
 }
 
+# on_github <dir>: the `origin` of this git folder is a GitHub repo. A folder
+# with none (never pushed, or fetched from some other place) is not part of
+# the setup: a new PC could not fetch it, so no PC installs it.
+on_github() { [[ "$(git -C "$1" remote get-url origin 2>/dev/null)" == *github.com[:/]* ]]; }
+
 # setup/repos.conf holds one line a repo; a cloned repo with no line gets
 # its dependencies only.
 stage_install() {
     local conf="$HERE/setup/repos.conf" repo needs check act dir
     [[ -r "$conf" ]] || conf="$SELF_REPO/setup/repos.conf"
     local -A seen=()
+    local -a no_github=()
     mkdir -p "$STATE/installed"
     # Installers unpack big downloads in the temp folder (the Godot export
     # templates: 3 GB). /tmp is RAM, and on a small PC that fills it: for
@@ -213,13 +219,17 @@ stage_install() {
         check="${check#"${check%%[![:space:]]*}"}"; check="${check%"${check##*[![:space:]]}"}"
         act="${act#"${act%%[![:space:]]*}"}"; act="${act%"${act##*[![:space:]]}"}"
         seen[$repo]=1
+        dir="$(repo_dir "$repo")"
+        [[ ! -d "$dir/.git" ]] || on_github "$dir" || { say "  skip     $repo (no GitHub repo)"; continue; }
         install_repo "$repo" "$needs" "$check" "$act"
     done <"$conf"
     for dir in "$SRC"/*/; do
         repo="$(basename "$dir")"
         [[ -d "$dir/.git" && -z "${seen[$repo]:-}" ]] || continue
+        on_github "$dir" || { no_github+=("$repo"); continue; }
         install_repo "$repo" - - auto
     done
+    ((${#no_github[@]} == 0)) || say "  skip     ${#no_github[@]} folders with no GitHub repo: ${no_github[*]}"
     if ((DRY == 0)); then
         rm -rf "$TMPDIR"
         unset TMPDIR

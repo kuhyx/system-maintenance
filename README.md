@@ -184,13 +184,16 @@ It works in these stages, in this order.
   The script gets that version from `archive.archlinux.org`.
   Then it tells `pacman` to hold the package.
   Each game repo needs `Godot 4.7.2`, so the file lists it.
-- `install` runs the local installer of each repo.
+- `install` runs the script that sets each repo up on this PC.
   The `setup/repos.conf` file holds one line for each repo.
   A repo with no line gets just what its lock files name.
-  The stage also builds the page of each Flutter web app, one at a time.
+  The stage skips each folder in `~/src` that has no `GitHub` repo.
+  The stage also builds the page of each Flutter web app.
+  It builds them one at a time.
   So the first start of such an app has no build to wait for.
-  A repo that needs a big GPU is left out on a PC with none.
-  The temp folder of this stage is on the disk, not in RAM.
+  Some repos need a big `GPU`.
+  The stage skips them on a PC with none.
+  This stage keeps its scratch files on the disk, not in RAM.
 - `verify` checks for failed units, free memory and free disk.
 
 Some things just you can give: a sign-in, a session file, an answer.
