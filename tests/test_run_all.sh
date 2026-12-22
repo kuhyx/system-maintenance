@@ -1,5 +1,6 @@
 #!/bin/bash
-# Tests for run_all.sh: the parts that need no root and no real disk. The
+# Tests for run_all.sh: the parts that need no root and no real disk (the
+# half about the repos is in test_run_all_repos.sh). The
 # script is sourced (it then runs nothing) with HOME, the state folder and
 # the repo folder in a scratch place, and lsblk/findmnt replaced by stubs.
 
@@ -24,6 +25,7 @@ bash "$RUN_ALL" nosuchstage >/dev/null && fail "an unknown stage must fail"
 bash "$RUN_ALL" --nosuchflag >/dev/null && fail "an unknown option must fail"
 [[ "$(bash "$RUN_ALL" --dry-run disk)" == *"not on the Arch USB stick"* ]] ||
 	fail "the disk stage must do nothing off the stick"
+[[ ! -e "$XDG_STATE_HOME" ]] || fail "a dry run must not make the state folder"
 
 # shellcheck source=../run_all.sh
 source "$RUN_ALL"
@@ -80,102 +82,27 @@ PATH="$stub:$PATH" RUN_ALL_WIPE_DISK=/dev/sd pick_disk >/dev/null 2>&1 && fail "
 [[ "$(PATH="$stub:$PATH" RUN_ALL_WIPE_DISK=/dev/sda pick_disk)" == /dev/sda ]] || fail "pick_disk"
 [[ "$(RUN_ALL_PASSWORD=pw pick_password)" == pw ]] || fail "pick_password"
 
-# --- what gets installed per repo -------------------------------------------
-# install_repo, in setup/run_all_stages.sh, reads these.
-# shellcheck disable=SC2034
-DRY=1 HW_GPU=none HW_RAM_MB=7680 ROLE=extra
-mkdir -p "$RUN_ALL_SRC"/{g,m,s} "$STATE/installed"
-git init -q "$RUN_ALL_SRC/a"
-git -C "$RUN_ALL_SRC/a" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
-[[ "$(install_repo g gpu - auto)" == *"needs an NVIDIA GPU"* ]] || fail "gpu repo on a PC with no GPU"
-[[ "$(install_repo a ram16 - auto)" == *"needs 16 GB"* ]] || fail "big repo on a small PC"
-[[ "$(install_repo m main - 'bash install.sh')" == *"only on the main PC"* ]] || fail "main-only repo"
-[[ "$(ROLE=main install_repo m main true 'bash install.sh')" == *"ok       install m"* ]] || fail "main PC"
-[[ "$(install_repo s - - skip)" == *"nothing to install"* ]] || fail "skip"
-[[ "$(install_repo nope - - auto)" == *"not cloned"* ]] || fail "repo that is not cloned"
-[[ "$(install_repo a - - auto)" == *"missing  install a"* ]] || fail "repo not installed yet"
-git -C "$RUN_ALL_SRC/a" rev-parse HEAD >"$STATE/installed/a"
-[[ "$(install_repo a - - auto)" == *"ok       install a"* ]] || fail "repo installed at this commit"
-git -C "$RUN_ALL_SRC/a" -c user.name=t -c user.email=t@t commit -q --allow-empty -m two
-[[ "$(install_repo a - - auto)" == *"missing  install a"* ]] || fail "a new commit must install again"
-
-# A real install: a function and a chain of commands both run, under one
-# time limit, and a pass leaves the stamp.
-DRY=0
-[[ "$(install_repo a - - auto)" == *"done     install a"* ]] || fail "auto must run"
-[[ "$(cat "$STATE/installed/a")" == "$(git -C "$RUN_ALL_SRC/a" rev-parse HEAD)" ]] || fail "stamp after a pass"
-rm "$STATE/installed/a"
-[[ "$(install_repo a - - 'true && touch made')" == *"done     install a"* ]] || fail "a chain of commands"
-[[ -e "$RUN_ALL_SRC/a/made" ]] || fail "the chain must run in the repo"
-rm "$STATE/installed/a"
-[[ "$(install_repo a - - 'false && touch never')" == *"FAILED   install a"* ]] || fail "a failed installer"
-[[ ! -e "$STATE/installed/a" ]] || fail "no stamp after a failure"
-grep -q '^##### .* install a$' "$STATE/run.log" || fail "the log must name each step"
-
-# What only the owner can give: listed as his turn, not as failed.
-has_tty() { return 1; }
-[[ "$(install_repo a tty - 'touch asked')" == *"you      a asks questions"* ]] || fail "tty with no terminal"
-[[ ! -e "$RUN_ALL_SRC/a/asked" ]] || fail "an installer that asks must not run with no terminal"
-[[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == \
-	*"you      a waits for ~/.config/home_guard/firebase_auth.json: cd "*"tool.seed_session"* ]] || fail "file need"
-[[ "$(file_hint .config/crdt-sync/firebase.json)" == *"from the main PC"* ]] || fail "hint for a config"
-[[ "$(file_hint src/signal-bot/.env)" == *"register_bot.sh" ]] || fail "hint for the bot account"
-mkdir -p "$HOME/.config/home_guard"
-: >"$HOME/.config/home_guard/firebase_auth.json"
-[[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == *"done     install a"* ]] ||
-	fail "the file is there"
-[[ "$(install_repo a tty - 'touch asked')" == *"ok       install a"* ]] || fail "installed: no terminal needed"
-out="$(TURNS=() && turn "gh is not signed in" "gh auth login" >/dev/null && echo "${#TURNS[@]} ${TURNS[0]}")"
-[[ "$out" == "1 gh is not signed in: gh auth login" ]] || fail "turn must keep the line for the summary"
-# A repo that fetches from a private repo waits for the GitHub sign-in.
-git init -q "$RUN_ALL_SRC/b"
-git -C "$RUN_ALL_SRC/b" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
-# shellcheck disable=SC2329  # install_repo calls gh
-gh() { [[ "${GH_SIGNED_IN:-0}" == 1 ]]; }
-[[ "$(install_repo b gh '[[ -e fetched ]]' 'touch fetched')" == *"you      b waits for the GitHub sign-in: gh auth login"* ]] ||
-	fail "gh need, signed out"
-[[ ! -e "$RUN_ALL_SRC/b/fetched" ]] || fail "no fetch from a private repo before the sign-in"
-GH_SIGNED_IN=1
-[[ "$(install_repo b gh '[[ -e fetched ]]' 'touch fetched')" == *"done     install b"* ]] || fail "gh need, signed in"
-unset -f gh
-grep -q '^macro-cam | gh |' "$SCRIPT_DIR/../setup/repos.conf" || fail "macro-cam must wait for the sign-in"
-grep -q '^testsAndMisc | tty |' "$SCRIPT_DIR/../setup/repos.conf" || fail "the system setup asks: it needs a terminal"
-# The page of a Flutter web app is built at setup, not by its first start.
-for repo in kartka ksiegowosc; do
-	grep -q "^$repo | - | .* | .*build" "$SCRIPT_DIR/../setup/repos.conf" || fail "the page of $repo must be built at setup"
-done
-# A check with a command substitution in it is read whole and run in the repo.
-mkdir -p "$RUN_ALL_SRC/b/page"
-# shellcheck disable=SC2016  # install_repo evals the check later, in the repo
-[[ "$(install_repo b - '[[ -f page/out && -z "$(cd page && find src -newer out -print -quit)" ]]' 'touch page/src && touch page/out')" == \
-	*"done     install b"* ]] || fail "a build that is missing must be made"
-# shellcheck disable=SC2016
-[[ "$(install_repo b - '[[ -f page/out && -z "$(cd page && find src -newer out -print -quit)" ]]' 'false')" == \
-	*"ok       install b"* ]] || fail "a build that is newer than its code is left alone"
-
-# --- a folder with no GitHub repo is ignored --------------------------------
-# new_repo <name> [origin]: a git folder with one commit.
-new_repo() {
-	git init -q "$RUN_ALL_SRC/$1"
-	git -C "$RUN_ALL_SRC/$1" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
-	[[ -z "${2:-}" ]] || git -C "$RUN_ALL_SRC/$1" remote add origin "$2"
-}
-new_repo c https://github.com/kuhyx/c
-new_repo d https://projects.blender.org/lab/d.git
-on_github "$RUN_ALL_SRC/c" || fail "an https GitHub origin"
-git -C "$RUN_ALL_SRC/c" remote set-url origin git@github.com:kuhyx/c.git
-on_github "$RUN_ALL_SRC/c" || fail "an ssh GitHub origin"
-on_github "$RUN_ALL_SRC/a" && fail "a folder with no origin has no GitHub repo"
-on_github "$RUN_ALL_SRC/d" && fail "an origin at another host is not a GitHub repo"
-# Two names that have a line in setup/repos.conf: one never pushed, one on GitHub.
-new_repo book-guard
-new_repo cs2-guard https://github.com/kuhyx/cs2-guard
-out="$(DRY=1 stage_install)"
-[[ "$out" == *"skip     book-guard (no GitHub repo)"* ]] || fail "a line in repos.conf must not install a folder with no GitHub repo"
-[[ "$out" == *"missing  install cs2-guard"* ]] || fail "a GitHub repo with a line is installed"
-[[ "$out" == *"missing  install c"$'\n'* ]] || fail "a GitHub repo with no line gets its dependencies"
-[[ "$out" == *"skip     3 folders with no GitHub repo: a b d"* ]] || fail "folders with no GitHub repo are left alone: $out"
-[[ "$out" != *"install a"* && "$out" != *"install d"* ]] || fail "a folder with no GitHub repo must not be installed"
+# --- a dry run on the stick asks for no disk and erases none ----------------
+# shellcheck disable=SC2329  # stage_disk calls both
+out="$(
+	on_stick() { return 0; }
+	pick_disk() { : >"$TMP_DIR/asked"; }
+	DRY=1 PATH="$stub:$PATH"
+	stage_disk
+)"
+[[ "$out" == *"missing  Arch on a disk of this PC; it can go on: /dev/sda /dev/nvme0n1 /dev/vda"* ]] ||
+	fail "a dry run on the stick names the disks: $out"
+[[ ! -e "$TMP_DIR/asked" ]] || fail "a dry run must not ask which disk to erase"
+# A real run goes past that line. Not as root: there it would go on to the disks.
+if ((EUID != 0)); then
+	# shellcheck disable=SC2329,SC2034  # stage_disk calls it and reads DRY
+	out="$(
+		on_stick() { return 0; }
+		DRY=0
+		stage_disk
+	)"
+	[[ "$out" == *"FAILED   disk: run this as root on the stick"* ]] || fail "a real run on the stick is not a dry run: $out"
+fi
 
 # --- packages held at one version -------------------------------------------
 as_root() { "$@"; }

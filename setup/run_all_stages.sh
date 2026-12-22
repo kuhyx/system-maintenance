@@ -93,18 +93,19 @@ pin_set() {
 }
 
 stage_packages() {
-    local pins="$HERE/setup/pins.conf" name version
+    local name version
     # The list holds 32-bit packages (Steam, Wine): they live in multilib.
     step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
         'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'
     # Before the package sync: it installs only what is not there, so a held
     # package stays at its version.
-    [[ -r "$pins" ]] || pins="$SELF_REPO/setup/pins.conf"
     while read -r name version _ <&3; do
         [[ -n "$name" && "$name" != \#* ]] || continue
         step "$name held at $version" "pin_ok '$name' '$version'" "pin_set '$name' '$version'"
-    done 3< <(cat "$pins" 2>/dev/null)
-    if ((DRY)); then
+    done 3< <(setup_file pins.conf 2>/dev/null)
+    if ((DRY)) && [[ ! -r "$SELF_REPO/bin/pkgsync.py" ]]; then
+        N_MISSING=$((N_MISSING + 1)); say "  missing  first package sync (its package lists come with the repos)"
+    elif ((DRY)); then
         python3 "$SELF_REPO/bin/pkgsync.py" diff 2>/dev/null | tail -n 5
     else
         say "  ...      first package sync (long on a new PC)"
@@ -148,7 +149,8 @@ file_hint() {
 install_repo() {
     local repo="$1" needs="$2" check="$3" act="$4" need dir io='</dev/null' fg=''
     dir="$(repo_dir "$repo")"
-    [[ -d "$dir" ]] || { say "  skip     $repo (not cloned)"; return 0; }
+    # A repo that a dry run would clone goes on, to the line below the needs.
+    [[ -d "$dir" || -n "${TO_CLONE[$dir]:-}" ]] || { say "  skip     $repo (not cloned)"; return 0; }
     [[ "$act" != skip ]] || { say "  skip     $repo (nothing to install on a PC)"; return 0; }
     [[ "$act" != auto ]] || act=auto_deps
     [[ "$check" != - ]] || check="stamp_ok '$repo' '$dir'"
@@ -159,6 +161,7 @@ install_repo() {
             main) [[ "$ROLE" == main ]] || { say "  skip     $repo (only on the main PC: RUN_ALL_ROLE=main)"; return 0; } ;;
         esac
     done
+    [[ -d "$dir" ]] || { N_MISSING=$((N_MISSING + 1)); say "  missing  install $repo (once it is cloned)"; return 0; }
     # What only the owner can give. Asked for only while the repo is not
     # installed: an installed one needs no terminal and no session.
     if ! (cd "$dir" && eval "$check") >/dev/null 2>&1; then
@@ -190,15 +193,14 @@ on_github() { [[ "$(git -C "$1" remote get-url origin 2>/dev/null)" == *github.c
 # setup/repos.conf holds one line a repo; a cloned repo with no line gets
 # its dependencies only.
 stage_install() {
-    local conf="$HERE/setup/repos.conf" repo needs check act dir
-    [[ -r "$conf" ]] || conf="$SELF_REPO/setup/repos.conf"
+    local conf repo needs check act dir
     local -A seen=()
     local -a no_github=()
-    mkdir -p "$STATE/installed"
     # Installers unpack big downloads in the temp folder (the Godot export
     # templates: 3 GB). /tmp is RAM, and on a small PC that fills it: for
     # this stage the temp folder is on the disk.
     if ((DRY == 0)); then
+        mkdir -p "$STATE/installed"
         export TMPDIR="$STATE/tmp"
         rm -rf "$TMPDIR"
         mkdir -p "$TMPDIR"
@@ -212,7 +214,8 @@ stage_install() {
     # One key signs the logs of every lock (screen-locker and the guards).
     step "key that signs the lock logs" '[[ -r /etc/workout-locker/hmac.key ]]' \
         'as_root install -d -m 755 /etc/workout-locker && head -c 32 /dev/urandom | as_root install -m 644 /dev/stdin /etc/workout-locker/hmac.key'
-    [[ -r "$conf" ]] || { say "  FAILED   no $conf"; N_FAILED=$((N_FAILED + 1)); FAILED+=("repos.conf"); return 0; }
+    conf="$(setup_file repos.conf 2>/dev/null)"
+    [[ -n "$conf" ]] || { failed "no setup/repos.conf: not on this PC and not fetched from GitHub"; return 0; }
     while IFS='|' read -r repo needs check act; do
         repo="${repo// /}"; needs="${needs// /}"
         [[ -n "$repo" && "$repo" != \#* ]] || continue
@@ -222,13 +225,17 @@ stage_install() {
         dir="$(repo_dir "$repo")"
         [[ ! -d "$dir/.git" ]] || on_github "$dir" || { say "  skip     $repo (no GitHub repo)"; continue; }
         install_repo "$repo" "$needs" "$check" "$act"
-    done <"$conf"
+    done <<<"$conf"
     for dir in "$SRC"/*/; do
         repo="$(basename "$dir")"
         [[ -d "$dir/.git" && -z "${seen[$repo]:-}" ]] || continue
         on_github "$dir" || { no_github+=("$repo"); continue; }
         install_repo "$repo" - - auto
     done
+    # A dry run: the repos it would clone that have no line.
+    while read -r dir; do
+        [[ "$dir" != "$SRC"/* || -n "${seen[${dir##*/}]:-}" ]] || install_repo "${dir##*/}" - - auto
+    done < <(printf '%s\n' "${!TO_CLONE[@]}" | sort)
     ((${#no_github[@]} == 0)) || say "  skip     ${#no_github[@]} folders with no GitHub repo: ${no_github[*]}"
     if ((DRY == 0)); then
         rm -rf "$TMPDIR"

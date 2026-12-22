@@ -155,11 +155,17 @@ disk_handover() {
 }
 
 stage_disk() {
-    if [[ ! -d /run/archiso ]]; then
+    if ! on_stick; then
         say "  ok       not on the Arch USB stick: nothing to install to disk"
         return 0
     fi
     local s rc online=0
+    # A dry run asks for no disk and erases none.
+    if ((DRY)); then
+        N_MISSING=$((N_MISSING + 1))
+        say "  missing  Arch on a disk of this PC; it can go on: $(disk_candidates | tr '\n' ' ')"
+        return 0
+    fi
     ((EUID == 0)) || { failed "disk: run this as root on the stick"; return 0; }
     [[ -d /sys/firmware/efi/efivars ]] || { failed "disk: this PC did not boot the stick in UEFI mode"; return 0; }
     for _ in 1 2 3 4 5 6 7 8 9 10; do

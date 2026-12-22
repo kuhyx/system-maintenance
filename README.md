@@ -172,6 +172,9 @@ It works in these stages, in this order.
 - `base` gets `git`, `gh`, `yay`, the build tools and the `claude` CLI.
 - `repos` gets each repo that is not here yet.
   Sign in with `gh auth login` first, or it gets just the public ones.
+  A folder that holds files already still gets its repo.
+  The files of the repo win.
+  The script keeps each file they replace in `~/.local/state/run_all/replaced`.
 - `tune` sets the PC up for the parts it has.
   It reads the RAM size, the count of `CPU` threads and the `GPU`.
   It sets up `zram` swap at the size that fits the RAM.
@@ -212,6 +215,9 @@ These lines show the other ways to run it.
 
 - `run_all.sh tune verify` runs just the stages you name.
 - `run_all.sh --dry-run` changes nothing and says what is missing.
+  It works with the pasted line too: add `-s -- --dry-run` after `bash`.
+  On a new PC it lists each repo that this PC would install.
+  On the USB stick it names the disks and erases none.
 - `RUN_ALL_ROLE=main` also sets up the services that are tied to one account.
   Leave it out on a second PC, so that two PCs do not answer as one.
 - `RUN_ALL_WIPE_DISK=/dev/sda` and `RUN_ALL_PASSWORD` make the `disk` stage ask nothing.

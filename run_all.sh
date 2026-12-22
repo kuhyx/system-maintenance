@@ -48,6 +48,9 @@ REBOOT=0
 N_OK=0 N_DONE=0 N_MISSING=0 N_FAILED=0
 FAILED=()
 TURNS=()
+# What a dry run would clone: the install stage reads it, to say what this PC
+# would install once the repos are here.
+declare -gA TO_CLONE=()
 # What the installers put in ~/.local/bin (claude, uv tools) must be found.
 [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || PATH="$HOME/.local/bin:$PATH"
 
@@ -58,6 +61,8 @@ as_root() { if ((EUID == 0)); then "$@"; else sudo "$@"; fi; }
 turn() { TURNS+=("$1: $2"); say "  you      $1: $2"; }
 # A person sits at a terminal, so an installer may ask its questions.
 has_tty() { [[ -t 1 ]] && { : </dev/tty; } 2>/dev/null; }
+# This is the Arch USB stick, not an installed system.
+on_stick() { [[ -d /run/archiso ]]; }
 
 # step <label> <check command> <do command>: the one shape every action has.
 step() {
@@ -150,14 +155,46 @@ list_repos() {
     fi
 }
 
+# clone_repo <url> <dir>: git clone, also into a folder that holds files
+# already (~/.claude, once claude has been started: git clone refuses it).
+# The files of the repo win; a file they replace is kept in $STATE/replaced.
+clone_repo() {
+    local url="$1" dir="$2" tmp keep
+    [[ -n "$(ls -A "$dir" 2>/dev/null)" ]] || { git clone -q "$url" "$dir"; return; }
+    tmp="$(mktemp -d "$STATE/clone.XXXXXX")" || return 1
+    keep="$STATE/replaced/$(basename "$dir")"
+    git clone -q --no-checkout "$url" "$tmp/repo" && mv "$tmp/repo/.git" "$dir/.git"
+    rm -rf "$tmp"
+    # With no .git of its own, git would act on a repo around this folder.
+    [[ -d "$dir/.git" ]] || return 1
+    if git -C "$dir" reset -q && mkdir -p "$keep" &&
+        git -C "$dir" diff --name-only --diff-filter=M -z | (cd "$dir" && xargs -0 -r cp --parents -t "$keep") &&
+        git -C "$dir" reset -q --hard; then
+        rmdir "$keep" 2>/dev/null || say "kept what the repo replaced: $keep"
+        return 0
+    fi
+    rm -rf "$dir/.git"
+    return 1
+}
+
 stage_repos() {
-    mkdir -p "$SRC"
+    ((DRY)) || mkdir -p "$SRC"
     local name dir names
-    names="$(list_repos)" || { say "  FAILED   could not list the repos of $OWNER"; N_FAILED=$((N_FAILED + 1)); FAILED+=("list repos"); return 0; }
+    if ! names="$(list_repos)"; then
+        # A dry run on a bare Arch: python comes with the base stage.
+        if ((DRY)) && ! type -P python3 >/dev/null; then
+            N_MISSING=$((N_MISSING + 1))
+            say "  missing  the repos of $OWNER (listing them needs python, which the base stage installs)"
+        else
+            failed "could not list the repos of $OWNER"
+        fi
+        return 0
+    fi
     while read -r name; do
         [[ -n "$name" ]] || continue
         dir="$(repo_dir "$name")"
-        step "repo $name" "[[ -d '$dir/.git' ]]" "git clone -q 'https://github.com/$OWNER/$name' '$dir'"
+        step "repo $name" "[[ -d '$dir/.git' ]]" "clone_repo 'https://github.com/$OWNER/$name' '$dir'"
+        ((DRY == 0)) || [[ -d "$dir" ]] || TO_CLONE[$dir]=1
     done <<<"$names"
 }
 
@@ -184,6 +221,18 @@ part() {
     source <(curl -fsSL "${SELF_URL%/*}/setup/$1.sh")
 }
 
+# setup_file <name>: print the list setup/<name>, from the same three places.
+# A dry run on a new PC has no repo on disk yet and still reads the lists.
+setup_file() {
+    local f
+    for f in "$HERE/setup/$1" "$SELF_REPO/setup/$1"; do
+        [[ -r "$f" ]] || continue
+        cat "$f"
+        return
+    done
+    curl -fsSL "${SELF_URL%/*}/setup/$1"
+}
+
 main() {
     local stages=() arg
     for arg in "$@"; do
@@ -198,12 +247,12 @@ main() {
     if ((${#stages[@]} == 0)); then
         # On the USB stick only the disk gets done: the rest needs the new
         # system running, and starts there at the first login.
-        if [[ -d /run/archiso ]]; then stages=(disk); else stages=("${ALL_STAGES[@]}"); fi
+        if on_stick; then stages=(disk); else stages=("${ALL_STAGES[@]}"); fi
     fi
     for arg in "${stages[@]}"; do
         [[ " ${ALL_STAGES[*]} " == *" $arg "* ]] || { say "no such stage: $arg"; return 2; }
     done
-    mkdir -p "$STATE"
+    ((DRY)) || mkdir -p "$STATE"
     detect_hardware
     # sudo forgets the password after some minutes and a full run takes
     # hours: ask once, then keep it fresh until the script ends.
