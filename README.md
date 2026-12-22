@@ -187,6 +187,8 @@ It works in these stages, in this order.
 - `install` runs the local installer of each repo.
   The `setup/repos.conf` file holds one line for each repo.
   A repo with no line gets just what its lock files name.
+  The stage also builds the page of each Flutter web app, one at a time.
+  So the first start of such an app has no build to wait for.
   A repo that needs a big GPU is left out on a PC with none.
   The temp folder of this stage is on the disk, not in RAM.
 - `verify` checks for failed units, free memory and free disk.

@@ -140,6 +140,18 @@ GH_SIGNED_IN=1
 unset -f gh
 grep -q '^macro-cam | gh |' "$SCRIPT_DIR/../setup/repos.conf" || fail "macro-cam must wait for the sign-in"
 grep -q '^testsAndMisc | tty |' "$SCRIPT_DIR/../setup/repos.conf" || fail "the system setup asks: it needs a terminal"
+# The page of a Flutter web app is built at setup, not by its first start.
+for repo in kartka ksiegowosc; do
+	grep -q "^$repo | - | .* | .*build" "$SCRIPT_DIR/../setup/repos.conf" || fail "the page of $repo must be built at setup"
+done
+# A check with a command substitution in it is read whole and run in the repo.
+mkdir -p "$RUN_ALL_SRC/b/page"
+# shellcheck disable=SC2016  # install_repo evals the check later, in the repo
+[[ "$(install_repo b - '[[ -f page/out && -z "$(cd page && find src -newer out -print -quit)" ]]' 'touch page/src && touch page/out')" == \
+	*"done     install b"* ]] || fail "a build that is missing must be made"
+# shellcheck disable=SC2016
+[[ "$(install_repo b - '[[ -f page/out && -z "$(cd page && find src -newer out -print -quit)" ]]' 'false')" == \
+	*"ok       install b"* ]] || fail "a build that is newer than its code is left alone"
 
 # --- packages held at one version -------------------------------------------
 as_root() { "$@"; }
