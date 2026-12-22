@@ -138,6 +138,34 @@ got="$(HOME=/h PATH=/usr/bin bash -c "source '$PROFILE_D/10-local-bin.sh'; sourc
 grep -qxF 'PATH=${HOME}/.local/bin:${PATH}' "$HOME/.config/environment.d/49-local-bin.conf" ||
 	fail "user units must get ~/.local/bin"
 
+# --- a sign-in starts by itself at a terminal -------------------------------
+# script(1) gives the case a terminal of its own. The stand-in for gh signs in
+# when told `ok`, and says when it got the terminal.
+SIGNED="$TMP_DIR/signed"
+cat >"$TMP_DIR/signin.sh" <<EOF
+source "$RUN_ALL"
+gh() { [[ ! -t 0 || ! -t 1 ]] || echo got-the-terminal; [[ "\$1" != ok ]] || touch "$SIGNED"; }
+DRY="\${2:-0}"
+sign_in "gh is not signed in" '[[ -e "$SIGNED" ]]' "gh \$1" "gh auth login"
+echo "turns=\${#TURNS[@]} done=\$N_DONE"
+EOF
+# Piped into bash, as in the pasted line: only /dev/tty is the terminal then.
+at_terminal() { script -qec "cat '$TMP_DIR/signin.sh' | bash -s -- $*" /dev/null </dev/null | tr -d '\r'; }
+out="$(at_terminal ok)"
+[[ "$out" == *"the sign-in starts now"*got-the-terminal*"done     signed in: gh"*"turns=0 done=1" ]] ||
+	fail "at a terminal the sign-in must start and the run go on, got: $out"
+rm "$SIGNED"
+out="$(at_terminal no)"
+[[ "$out" == *got-the-terminal*"you      gh is not signed in: gh auth login"*"turns=1 done=0" ]] ||
+	fail "a sign-in that did not work must stay a turn of the owner, got: $out"
+out="$(at_terminal ok 1)"
+[[ "$out" != *"starts now"* && "$out" == *"turns=1 done=0" && ! -e "$SIGNED" ]] || fail "a dry run must start no sign-in, got: $out"
+# The output goes to a file: no person reads it, though /dev/tty is there.
+script -qec "bash '$TMP_DIR/signin.sh' ok >'$TMP_DIR/out.txt'" /dev/null </dev/null >/dev/null
+[[ "$(<"$TMP_DIR/out.txt")" == *"turns=1 done=0" && ! -e "$SIGNED" ]] || fail "with no person at it a sign-in must not start"
+touch "$SIGNED"
+[[ "$(at_terminal no)" == "turns=0 done=0" ]] || fail "a PC that is signed in must be left alone"
+
 # --- hardware---------------------------------------------------------------
 detect_hardware
 [[ "$HW_TIER" =~ ^(small|medium|large)$ ]] || fail "tier"

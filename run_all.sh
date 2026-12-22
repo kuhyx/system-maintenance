@@ -7,7 +7,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/run_all.sh | bash
 #
 # Every step first checks what is there and acts only on what is missing, so
-# a second run is cheap and a half-done run can be run again.
+# a second run is cheap and a half-done run can be run again. In a terminal
+# the GitHub and the Claude sign-in start by themselves, and the run goes on.
 #
 #   run_all.sh                 all stages, in order
 #   run_all.sh tune verify     only the named stages
@@ -61,6 +62,23 @@ as_root() { if ((EUID == 0)); then "$@"; else sudo "$@"; fi; }
 turn() { TURNS+=("$1: $2"); say "  you      $1: $2"; }
 # A person sits at a terminal, so an installer may ask its questions.
 has_tty() { [[ -t 1 ]] && { : </dev/tty; } 2>/dev/null; }
+# sign_in <what is missing> <check> <command> <command to type later>: a
+# sign-in only the owner can do. At a terminal it starts here and now, so this
+# same run goes on with it (Ctrl-C skips it); else it is a turn of the owner.
+sign_in() {
+    local what="$1" check="$2" act="$3" later="$4"
+    ! eval "$check" >/dev/null 2>&1 || return 0
+    if ((!DRY)) && has_tty; then
+        say "  you      $what: the sign-in starts now (Ctrl-C skips it)"
+        trap : INT
+        eval "$act" </dev/tty >/dev/tty 2>&1
+        trap - INT
+        if eval "$check" >/dev/null 2>&1; then
+            N_DONE=$((N_DONE + 1)); say "  done     signed in: ${later%% *}"; return 0
+        fi
+    fi
+    turn "$what" "$later"
+}
 # This is the Arch USB stick, not an installed system.
 on_stick() { [[ -d /run/archiso ]]; }
 
@@ -131,8 +149,12 @@ stage_base() {
     step "yay (AUR helper)" 'command -v yay' \
         'rm -rf "$STATE/yay-bin" && git clone -q https://aur.archlinux.org/yay-bin.git "$STATE/yay-bin" && (cd "$STATE/yay-bin" && makepkg -si --noconfirm)'
     step "claude CLI" '[[ -x ~/.local/bin/claude ]]' 'curl -fsSL https://claude.ai/install.sh | bash'
-    gh auth status >/dev/null 2>&1 || turn "gh is not signed in (private repos are skipped)" "gh auth login"
-    [[ -s ~/.claude/.credentials.json ]] || turn "Claude is not signed in (the guards grade with it)" "claude"
+    # setup-git: git itself must use the sign-in, or a private clone fails.
+    # It goes first, so gh has one question less to ask.
+    sign_in "gh is not signed in (private repos are skipped)" 'gh auth status' \
+        'gh auth setup-git -h github.com --force && gh auth login -h github.com -p https -w' "gh auth login"
+    sign_in "Claude is not signed in (the guards grade with it)" '[[ -s ~/.claude/.credentials.json ]]' \
+        'claude auth login' "claude"
 }
 
 # Where a GitHub repo lives on disk: two names differ from ~/src/<name>.

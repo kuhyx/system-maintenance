@@ -170,8 +170,11 @@ It works in these stages, in this order.
   Then you pull the stick out and reboot.
   The rest runs by itself the first time you log in.
 - `base` gets `git`, `gh`, `yay`, the build tools and the `claude` CLI.
+  In a terminal it then starts the `GitHub` sign-in and the `Claude` sign-in.
+  You sign in, and the same run goes on.
+  Press `Ctrl-C` to skip a sign-in.
 - `repos` gets each repo that is not here yet.
-  Sign in with `gh auth login` first, or it gets just the public ones.
+  With no `GitHub` sign-in it gets just the public ones.
   A folder that holds files already still gets its repo.
   The files of the repo win.
   The script keeps each file they replace in `~/.local/state/run_all/replaced`.
@@ -203,6 +206,7 @@ Some things just you can give: a sign-in, a session file, an answer.
 The script does not fail on these.
 It lists them at the end under "your turn", each with the command to run.
 Do them, then run the script again.
+A sign-in is on that list only when you skipped it, or when no terminal was there.
 
 The script is in three files.
 The `run_all.sh` file holds the first stages and loads the other two when it needs them.
