@@ -1,0 +1,283 @@
+#!/bin/bash
+
+# ============================================================================
+# Set up a whole Arch PC: the system tuning for its hardware, the packages,
+# every repo and what each repo installs. One pasted line:
+#
+#   curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/run_all.sh | bash
+#
+# Every step first checks what is there and acts only on what is missing, so
+# a second run is cheap and a half-done run can be run again.
+#
+#   run_all.sh                 all stages, in order
+#   run_all.sh tune verify     only the named stages
+#   run_all.sh --dry-run       change nothing; say what is missing
+#   run_all.sh --list          name the stages
+#
+# Stages: disk base repos tune packages install verify
+# ============================================================================
+
+# The check and do commands are strings that step() evals later.
+# shellcheck disable=SC2016
+set -uo pipefail
+
+readonly OWNER="${RUN_ALL_OWNER:-kuhyx}"
+readonly SRC="${RUN_ALL_SRC:-$HOME/src}"
+readonly SELF_REPO="$SRC/system-maintenance"
+readonly STATE="${XDG_STATE_HOME:-$HOME/.local/state}/run_all"
+readonly ALL_STAGES=(disk base repos tune packages install verify)
+ROLE="${RUN_ALL_ROLE:-extra}"
+DRY=0
+REBOOT=0
+N_OK=0 N_DONE=0 N_MISSING=0 N_FAILED=0
+FAILED=()
+
+say() { printf '%s\n' "$*"; }
+as_root() { if ((EUID == 0)); then "$@"; else sudo "$@"; fi; }
+
+# step <label> <check command> <do command>: the one shape every action has.
+step() {
+    local label="$1" check="$2" act="$3"
+    if eval "$check" >/dev/null 2>&1; then
+        N_OK=$((N_OK + 1)); say "  ok       $label"; return 0
+    fi
+    if ((DRY)); then
+        N_MISSING=$((N_MISSING + 1)); say "  missing  $label"; return 0
+    fi
+    say "  ...      $label"
+    if eval "$act" >>"$STATE/run.log" 2>&1 && eval "$check" >/dev/null 2>&1; then
+        N_DONE=$((N_DONE + 1)); say "  done     $label"
+    else
+        N_FAILED=$((N_FAILED + 1)); FAILED+=("$label"); say "  FAILED   $label (see $STATE/run.log)"
+    fi
+}
+
+# need_reboot <label>: a step that can only work after the next boot.
+need_reboot() {
+    REBOOT=1
+    N_MISSING=$((N_MISSING + 1)); say "  reboot   $1"
+}
+
+# --- hardware ---------------------------------------------------------------
+# Sets HW_RAM_MB HW_THREADS HW_GPU HW_LAPTOP HW_TIER. A tier is what the rest
+# of the script reads: small (under 12 GB of RAM), medium (under 24), large.
+detect_hardware() {
+    HW_RAM_MB=$(($(awk '/^MemTotal:/{print $2}' /proc/meminfo) / 1024))
+    HW_THREADS="$(nproc)"
+    HW_GPU=none
+    local v
+    for v in /sys/class/drm/card*/device/vendor; do
+        [[ -r "$v" ]] || continue
+        case "$(<"$v")" in
+            0x10de) HW_GPU=nvidia ;;
+            0x1002) [[ "$HW_GPU" == nvidia ]] || HW_GPU=amd ;;
+            0x8086) [[ "$HW_GPU" == none ]] && HW_GPU=intel ;;
+        esac
+    done
+    HW_LAPTOP=no
+    compgen -G '/sys/class/power_supply/BAT*' >/dev/null && HW_LAPTOP=yes
+    if ((HW_RAM_MB < 12000)); then HW_TIER=small
+    elif ((HW_RAM_MB < 24000)); then HW_TIER=medium
+    else HW_TIER=large; fi
+    # kuhy's measured rule (testsAndMisc, DOCS-zswap-vs-zram.md): 35 % of RAM
+    # at the 3.2:1 zstd ratio.
+    HW_ZRAM_MIB=$((HW_RAM_MB * 112 / 100))
+    # One build job per 2 GB of RAM, at most one per thread, at least one.
+    HW_JOBS=$((HW_RAM_MB / 2048))
+    ((HW_JOBS > HW_THREADS)) && HW_JOBS="$HW_THREADS"
+    ((HW_JOBS < 1)) && HW_JOBS=1
+    return 0
+}
+
+# --- stages -----------------------------------------------------------------
+stage_disk() {
+    if [[ ! -d /run/archiso ]]; then
+        say "  ok       not on the Arch USB stick: nothing to install to disk"
+        return 0
+    fi
+    # Wiping a disk is the one step that cannot be undone, so it ships only
+    # once it has been run end to end in a VM.
+    say "  FAILED   installing Arch from the USB stick is not built yet"
+    N_FAILED=$((N_FAILED + 1)); FAILED+=("disk")
+}
+
+stage_base() {
+    step "sudo works" 'as_root true' 'false'
+    step "git, base-devel, openssh, github-cli, python" \
+        'pacman -Q git base-devel openssh github-cli python' \
+        'as_root pacman -Sy --needed --noconfirm git base-devel openssh github-cli python'
+    step "user services start at boot (linger)" \
+        '[[ "$(loginctl show-user "$USER" -p Linger --value)" == yes ]]' \
+        'as_root loginctl enable-linger "$USER"'
+    step "yay (AUR helper)" 'command -v yay' \
+        'rm -rf "$STATE/yay-bin" && git clone -q https://aur.archlinux.org/yay-bin.git "$STATE/yay-bin" && (cd "$STATE/yay-bin" && makepkg -si --noconfirm)'
+    if ! gh auth status >/dev/null 2>&1; then
+        say "  note     gh is not signed in: private repos are skipped (run: gh auth login)"
+    fi
+}
+
+# Where a GitHub repo lives on disk: two names differ from ~/src/<name>.
+repo_dir() {
+    case "$1" in
+        todo-app) printf '%s/todo' "$SRC" ;;
+        claude-config) printf '%s/.claude' "$HOME" ;;
+        *) printf '%s/%s' "$SRC" "$1" ;;
+    esac
+}
+
+# Every live repo of $OWNER: asked from GitHub when gh is signed in (private
+# ones too), else the public ones from the anonymous API.
+list_repos() {
+    if gh auth status >/dev/null 2>&1; then
+        gh repo list "$OWNER" --limit 500 --no-archived --json name -q '.[].name'
+    else
+        curl -fsSL "https://api.github.com/users/$OWNER/repos?per_page=100" |
+            python3 -c 'import json,sys; [print(r["name"]) for r in json.load(sys.stdin) if not r["archived"]]'
+    fi
+}
+
+stage_repos() {
+    mkdir -p "$SRC"
+    local name dir names
+    names="$(list_repos)" || { say "  FAILED   could not list the repos of $OWNER"; N_FAILED=$((N_FAILED + 1)); FAILED+=("list repos"); return 0; }
+    while read -r name; do
+        [[ -n "$name" ]] || continue
+        dir="$(repo_dir "$name")"
+        step "repo $name" "[[ -d '$dir/.git' ]]" "git clone -q 'https://github.com/$OWNER/$name' '$dir'"
+    done <<<"$names"
+}
+
+# The zram device is swap and its configured size is within 5 % of the wanted
+# one. The margin is there because MemTotal moves by a few MB between kernels,
+# and a resize has to swap everything back in first.
+zram_ok() {
+    local have
+    have="$(sed -n 's/^zram-size *= *//p' /etc/systemd/zram-generator.conf 2>/dev/null)"
+    [[ "$have" =~ ^[0-9]+$ ]] || return 1
+    ((have * 100 >= HW_ZRAM_MIB * 95 && have * 100 <= HW_ZRAM_MIB * 105)) || return 1
+    grep -q zram < <(swapon --show=NAME --noheadings)
+}
+
+stage_tune() {
+    say "  note     ${HW_RAM_MB} MB RAM, ${HW_THREADS} threads, GPU ${HW_GPU}, laptop ${HW_LAPTOP}: tier ${HW_TIER}"
+    local zram="$SRC/testsAndMisc/linux_configuration/fixes/setup_zram.sh"
+    # After a kernel upgrade the running kernel's modules are gone from disk
+    # until the next boot, so nothing that loads a module (zram) can work.
+    if [[ -d "/lib/modules/$(uname -r)" ]]; then
+        step "zram swap of ${HW_ZRAM_MIB} MiB" zram_ok \
+            "as_root env ZRAM_SIZE_MIB=$HW_ZRAM_MIB timeout 180 bash '$zram'"
+    else
+        need_reboot "zram swap (the kernel was upgraded: its modules load after a reboot)"
+    fi
+    step "build tools use $HW_JOBS jobs" \
+        "grep -qs '^MAKEFLAGS=-j$HW_JOBS\$' ~/.config/environment.d/50-run-all.conf" \
+        "mkdir -p ~/.config/environment.d && printf 'MAKEFLAGS=-j%s\nCARGO_BUILD_JOBS=%s\nCMAKE_BUILD_PARALLEL_LEVEL=%s\n' $HW_JOBS $HW_JOBS $HW_JOBS > ~/.config/environment.d/50-run-all.conf"
+    [[ "$HW_TIER" == small ]] || return 0
+    # A small PC gets the kill-before-freeze guard: systemd-oomd ends the
+    # biggest user cgroup when memory pressure stays high or swap runs out.
+    step "systemd-oomd is on" 'systemctl is-active systemd-oomd' \
+        'as_root systemctl enable --now systemd-oomd'
+    step "oomd watches the user session" \
+        'grep -qs ManagedOOMMemoryPressure=kill /etc/systemd/system/user@.service.d/10-oomd.conf' \
+        'as_root install -d /etc/systemd/system/user@.service.d /etc/systemd/system/-.slice.d && printf "[Service]\nManagedOOMMemoryPressure=kill\nManagedOOMMemoryPressureLimit=50%%\n" | as_root tee /etc/systemd/system/user@.service.d/10-oomd.conf && printf "[Slice]\nManagedOOMSwap=kill\n" | as_root tee /etc/systemd/system/-.slice.d/10-oomd.conf && as_root systemctl daemon-reload'
+}
+
+stage_packages() {
+    step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
+    if ((DRY)); then
+        python3 "$SELF_REPO/bin/pkgsync.py" diff 2>/dev/null | tail -n 5
+    else
+        say "  ...      first package sync (long on a new PC)"
+        python3 "$SELF_REPO/bin/pkgsync.py" sync </dev/null >>"$STATE/run.log" 2>&1 ||
+            say "  note     pkgsync reported problems: ~/.local/state/pkgsync/report.txt"
+    fi
+}
+
+# auto_deps: fetch what the lock files of the repo in $PWD name, nothing else.
+auto_deps() {
+    local p
+    [[ ! -f uv.lock ]] || uv sync --frozen || return 1
+    [[ ! -f pnpm-lock.yaml ]] || pnpm install --frozen-lockfile || return 1
+    [[ ! -f package-lock.json ]] || npm ci || return 1
+    [[ ! -f bun.lock ]] || bun install --frozen-lockfile || return 1
+    for p in pubspec.yaml app/pubspec.yaml; do
+        [[ ! -f "$p" ]] || (cd "$(dirname "$p")" && flutter pub get) || return 1
+    done
+}
+
+# The installer of this repo has passed at the commit checked out now.
+stamp_ok() { [[ "$(cat "$STATE/installed/$1" 2>/dev/null)" == "$(git -C "$2" rev-parse HEAD 2>/dev/null)" ]]; }
+
+# install_repo <repo> <needs> <check> <install>: one line of setup/repos.conf.
+install_repo() {
+    local repo="$1" needs="$2" check="$3" act="$4" need dir
+    dir="$(repo_dir "$repo")"
+    [[ -d "$dir" ]] || { say "  skip     $repo (not cloned)"; return 0; }
+    [[ "$act" != skip ]] || { say "  skip     $repo (nothing to install on a PC)"; return 0; }
+    for need in ${needs//,/ }; do
+        case "$need" in
+            gpu) [[ "$HW_GPU" == nvidia ]] || { say "  skip     $repo (needs an NVIDIA GPU)"; return 0; } ;;
+            ram*) ((HW_RAM_MB >= ${need#ram} * 1000)) || { say "  skip     $repo (needs ${need#ram} GB of RAM)"; return 0; } ;;
+            main) [[ "$ROLE" == main ]] || { say "  skip     $repo (only on the main PC: RUN_ALL_ROLE=main)"; return 0; } ;;
+        esac
+    done
+    [[ "$act" != auto ]] || act=auto_deps
+    [[ "$check" != - ]] || check="stamp_ok '$repo' '$dir'"
+    step "install $repo" "cd '$dir' && $check" \
+        "cd '$dir' && timeout 3600 $act </dev/null && git rev-parse HEAD >'$STATE/installed/$repo'"
+}
+
+# setup/repos.conf holds one line a repo; a cloned repo with no line gets
+# its dependencies only.
+stage_install() {
+    local conf="$SELF_REPO/setup/repos.conf" repo needs check act dir
+    local -A seen=()
+    mkdir -p "$STATE/installed"
+    [[ -r "$conf" ]] || { say "  FAILED   no $conf"; N_FAILED=$((N_FAILED + 1)); FAILED+=("repos.conf"); return 0; }
+    while IFS='|' read -r repo needs check act; do
+        repo="${repo// /}"; needs="${needs// /}"
+        [[ -n "$repo" && "$repo" != \#* ]] || continue
+        check="${check#"${check%%[![:space:]]*}"}"; check="${check%"${check##*[![:space:]]}"}"
+        act="${act#"${act%%[![:space:]]*}"}"; act="${act%"${act##*[![:space:]]}"}"
+        seen[$repo]=1
+        install_repo "$repo" "$needs" "$check" "$act"
+    done <"$conf"
+    for dir in "$SRC"/*/; do
+        repo="$(basename "$dir")"
+        [[ -d "$dir/.git" && -z "${seen[$repo]:-}" ]] || continue
+        install_repo "$repo" - - auto
+    done
+}
+
+stage_verify() {
+    step "no failed system unit" '[[ -z "$(systemctl --failed --no-legend --plain)" ]]' 'false'
+    step "no failed user unit" '[[ -z "$(systemctl --user --failed --no-legend --plain)" ]]' 'false'
+    step "1 GB of memory is free to use" '(( $(awk "/^MemAvailable:/{print \$2}" /proc/meminfo) > 1000000 ))' 'false'
+    step "10 GB of disk is free" '(( $(df --output=avail -k / | tail -1) > 10000000 ))' 'false'
+}
+
+main() {
+    local stages=() arg
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run) DRY=1 ;;
+            --list) say "${ALL_STAGES[*]}"; return 0 ;;
+            -h | --help) sed -n '3,19p' "$0"; return 0 ;;
+            -*) say "unknown option: $arg"; return 2 ;;
+            *) stages+=("$arg") ;;
+        esac
+    done
+    ((${#stages[@]})) || stages=("${ALL_STAGES[@]}")
+    mkdir -p "$STATE"
+    detect_hardware
+    for arg in "${stages[@]}"; do
+        declare -F "stage_$arg" >/dev/null || { say "no such stage: $arg"; return 2; }
+        say "== $arg"
+        "stage_$arg"
+    done
+    say "== summary: $N_OK already there, $N_DONE set up, $N_MISSING missing, $N_FAILED failed"
+    ((REBOOT == 0)) || say "   reboot this PC, then run this again: some steps wait for the new kernel"
+    ((N_FAILED == 0)) || { printf '   failed: %s\n' "${FAILED[@]}"; return 1; }
+}
+
+main "$@"
