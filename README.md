@@ -291,7 +291,7 @@ It does not care where you keep this repo on the disk.
 
 ```bash
 python -m pytest tests -q          # it tests each `usage_report` and `home_tidy` module
-for t in tests/*.sh; do bash "$t"; done
+for t in tests/test_*.sh; do bash "$t"; done
 ```
 
 `tests/conftest.py` puts `bin/` on `sys.path`.
