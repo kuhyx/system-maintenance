@@ -137,7 +137,8 @@ function wire() {
     // Only names, sizes and dates are read; a folder's date is its newest file's.
     const rows = new Map();
     for (const f of e.target.files) {
-      const parts = f.webkitRelativePath.split('/').slice(1);
+      // Some phones have no folder picker and hand over plain files, with no path.
+      const parts = f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1) : [f.name];
       const t = Math.floor(f.lastModified / 1000);
       for (let i = 0; i < parts.length; i += 1) {
         const path = parts.slice(0, i + 1).join('/');

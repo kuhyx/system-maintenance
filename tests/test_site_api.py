@@ -112,3 +112,8 @@ def test_bundle_holds_only_what_was_chosen() -> None:
 
 def test_call_speaks_json() -> None:
     assert "inbox" in json.loads(web_api.call("toml", '[{"allow": "src"}]'))
+
+
+def test_unreadable_pipx_output_is_refused() -> None:
+    with pytest.raises(ValueError, match="pipx list --json"):
+        web_api.packages("pipx", "httpie 3.2", "httpie\n", "", None)

@@ -5,6 +5,7 @@ h1 { font-size: 1.5rem; margin: 0; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
 a { color: var(--accent); }
+footer a { display: inline-flex; align-items: center; min-height: 44px; }
 header p, section > p, footer { color: var(--dim); }
 code, pre, textarea { font-family: ui-monospace, monospace; font-size: 14px; }
 pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }

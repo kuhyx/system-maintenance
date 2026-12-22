@@ -96,7 +96,9 @@ def sample_listing(now: float) -> str:
     return "\n".join(out) + "\n"
 
 
-def parse_listing(text: str, now: float) -> tuple[dict[str, tuple[str, int, float]], int]:
+def parse_listing(
+    text: str, now: float
+) -> tuple[dict[str, tuple[str, int, float]], int]:
     """{relative path: (kind, size, mtime)} and how many lines were unreadable.
 
     A line is `find`'s `type<TAB>size<TAB>mtime<TAB>path`, or a bare name
@@ -110,7 +112,12 @@ def parse_listing(text: str, now: float) -> tuple[dict[str, tuple[str, int, floa
         fields = line.split("\t", 3)
         if len(fields) == 4 and fields[0] in KINDS:
             try:
-                kind, size, mtime, path = fields[0], int(fields[1]), float(fields[2]), fields[3]
+                kind, size, mtime, path = (
+                    fields[0],
+                    int(fields[1]),
+                    float(fields[2]),
+                    fields[3],
+                )
             except ValueError:
                 bad += 1
                 continue
@@ -118,14 +125,21 @@ def parse_listing(text: str, now: float) -> tuple[dict[str, tuple[str, int, floa
             path = line.strip()
             kind, size, mtime = "d" if path.endswith("/") else "f", 0, now - 2 * DAY
         parts = [p for p in path.removeprefix("~/").split("/") if p not in ("", ".")]
-        if not parts or ".." in parts or "\0" in path or any(len(p.encode()) > 255 for p in parts):
+        if (
+            not parts
+            or ".." in parts
+            or "\0" in path
+            or any(len(p.encode()) > 255 for p in parts)
+        ):
             bad += 1
             continue
         found["/".join(parts)] = (kind, size, mtime)
     return found, bad
 
 
-def _build_home(home: Path, entries: dict[str, tuple[str, int, float]]) -> dict[str, int]:
+def _build_home(
+    home: Path, entries: dict[str, tuple[str, int, float]]
+) -> dict[str, int]:
     """Recreate the listing as empty files; returns {absolute path: size}."""
     sizes: dict[str, int] = {}
     stamps: list[tuple[Path, float]] = []
@@ -183,7 +197,9 @@ def tidy(listing: str, settings: dict, now: float) -> dict:
         (work / "home-tidy.toml").write_text(manifest_toml(settings), encoding="utf-8")
         manifest = load_manifest(work / "home-tidy.toml", home)
         _home_tidy_sweep.bounded_stats = _stats_from(_build_home(home, entries))
-        moves, skipped = _home_tidy_sweep.sweep(manifest, work / "state", now, dry_run=True)
+        moves, skipped = _home_tidy_sweep.sweep(
+            manifest, work / "state", now, dry_run=True
+        )
 
         def short(path: str) -> str:
             return "~/" + str(Path(path).relative_to(home)) if path else ""
@@ -208,11 +224,19 @@ def _read_installed(name: str, text: str) -> dict[str, str]:
     if name == "flatpak":
         return pkgsync.read_flatpak(text)
     if name == "pipx":
+        # pkgsync reads unreadable output as "nothing installed": say so instead.
+        try:
+            json.loads(text)["venvs"]
+        except (ValueError, KeyError, TypeError) as error:
+            msg = "that is not the output of pipx list --json"
+            raise ValueError(msg) from error
         return pkgsync.read_pipx(text)
     if name == "cargo":
         return pkgsync.read_cargo(text)
     # `pacman -Qqen`, or `pacman -Q` with its version column.
-    return pkgsync.read_pacman("\n".join(s.split()[0] for s in text.splitlines() if s.split()))
+    return pkgsync.read_pacman(
+        "\n".join(s.split()[0] for s in text.splitlines() if s.split())
+    )
 
 
 def _read_list(text: str) -> dict[str, str]:
@@ -224,10 +248,14 @@ def _read_list(text: str) -> dict[str, str]:
 
 
 def _list_text(specs: dict[str, str]) -> str:
-    return pkgsync.HEADER + "".join(f"{n} {s}".rstrip() + "\n" for n, s in sorted(specs.items()))
+    return pkgsync.HEADER + "".join(
+        f"{n} {s}".rstrip() + "\n" for n, s in sorted(specs.items())
+    )
 
 
-def packages(name: str, installed: str, listed: str, patterns: str, last: dict | None) -> dict:
+def packages(
+    name: str, installed: str, listed: str, patterns: str, last: dict | None
+) -> dict:
     """One manager's `pkgsync.py sync`, as the commands it would run."""
     manager = next(m for m in pkgsync.MANAGERS if m.name == name)
     globs = pkgsync.lines(patterns)
@@ -259,7 +287,10 @@ def packages(name: str, installed: str, listed: str, patterns: str, last: dict |
 
 def bundle(options: dict, units: dict[str, str]) -> str:
     """A base64 zip: home-tidy.toml, the chosen units filled in, the lists."""
-    repo = str(options.get("repo") or "").strip().rstrip("/") or "%h/src/system-maintenance"
+    repo = (
+        str(options.get("repo") or "").strip().rstrip("/")
+        or "%h/src/system-maintenance"
+    )
     user = str(options.get("user") or "").strip() or "YOUR_USER"
     chosen = options.get("chosen", [])
     text = manifest_toml(options.get("settings", {}))
@@ -278,18 +309,28 @@ def bundle(options: dict, units: dict[str, str]) -> str:
         for name, listed in options.get("lists", {}).items():
             z.writestr(f"packages/{name}.txt", listed)
         if "home-tidy" in chosen:
-            steps.append("- home-tidy: copy its two units to ~/.config/systemd/user/, then")
+            steps.append(
+                "- home-tidy: copy its two units to ~/.config/systemd/user/, then"
+            )
             steps.append("  systemctl --user enable --now home-tidy.timer")
-            steps.append("  Try `python3 bin/home_tidy.py sweep --dry-run` first: the real sweep moves files.")
+            steps.append(
+                "  Try `python3 bin/home_tidy.py sweep --dry-run` first: the real sweep moves files."
+            )
         if "pkgsync" in chosen:
-            steps.append("- pkgsync: use your own fork. Delete every list in packages/ first, then copy")
-            steps.append("  yours in: a sync installs and removes packages, commits and pushes.")
+            steps.append(
+                "- pkgsync: use your own fork. Delete every list in packages/ first, then copy"
+            )
+            steps.append(
+                "  yours in: a sync installs and removes packages, commits and pushes."
+            )
             steps.append("  Copy its units to ~/.config/systemd/user/, then")
             steps.append("  systemctl --user enable --now pkgsync.timer")
         if "auto-system-update" in chosen:
             script = units["auto-system-update.sh"].replace("__ACTUAL_USER__", user)
             z.writestr("bin/auto-system-update.sh", script)
-            steps.append("- auto-system-update: it runs `pacman -Syuu --noconfirm` as root. As root:")
+            steps.append(
+                "- auto-system-update: it runs `pacman -Syuu --noconfirm` as root. As root:"
+            )
             steps.append("  install -m755 bin/auto-system-update.sh /usr/local/bin/")
             steps.append("  cp systemd/auto-system-update.* /etc/systemd/system/")
             steps.append("  systemctl enable --now auto-system-update.timer")
