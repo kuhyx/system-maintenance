@@ -31,7 +31,7 @@ FW = ROOT / "setup/yoga_door_fw.py"
 NET, PORT = "192.168.1.0/24", "7411"
 
 STUB = r'''
-import json, sys
+import json, os, sys
 state, args = sys.argv[1], sys.argv[2:]
 with open(state) as f:
     d = json.load(f)
@@ -41,7 +41,8 @@ if d.get("fail"):
     sys.exit("Error: Operation not permitted")
 if args == ["-j", "-a", "list", "ruleset"]:
     print(json.dumps({"nftables": [{"chain": c} for c in d["chains"]] + [{"rule": r} for r in d["rules"]]}))
-elif args[:2] == ["add", "rule"]:
+    sys.exit(0)  # a look writes nothing: it must not undo what the test wrote meanwhile
+if args[:2] == ["add", "rule"]:
     family, table, chain, *expr = args[2:]
     rule = {"family": family, "table": table, "chain": chain, "handle": d["next"], "expr": " ".join(expr)}
     if "comment" in expr:
@@ -52,8 +53,9 @@ elif args[:2] == ["delete", "rule"] and args[5] == "handle":
     d["rules"] = [r for r in d["rules"] if (r["family"], r["table"], r["chain"], str(r["handle"])) != (*args[2:5], args[6])]
 else:
     sys.exit("stub nft: " + " ".join(args))
-with open(state, "w") as f:
+with open(state + ".new", "w") as f:
     json.dump(d, f)
+os.replace(state + ".new", state)  # whole or not at all: the test reads while this writes
 '''
 
 
@@ -92,7 +94,9 @@ def door_rules(m):
 def edit(m, **change):
     d = json.loads(m.state.read_text())
     d.update(change)
-    m.state.write_text(json.dumps(d))
+    new = Path(f"{m.state}.test")
+    new.write_text(json.dumps(d))
+    os.replace(new, m.state)
 
 
 def test_one_rule_for_the_home_network_in_the_chain_that_drops(fw):
@@ -150,30 +154,24 @@ def wait_for(what, seconds=10.0):
     return False
 
 
-def test_keep_puts_the_rule_back_after_a_reload_and_takes_it_out_at_the_end(fw):
+def test_keep_puts_the_rule_back_after_a_reload_and_takes_it_out_at_the_end(fw, tmp_path):
     code = (f"import importlib.util as u, sys\ns = u.spec_from_file_location('f', {str(FW)!r})\n"
             f"m = u.module_from_spec(s); s.loader.exec_module(m); m.EVERY = 0.1\nsys.exit(m.main(['keep', {NET!r}, {PORT!r}]))")
-    keep = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    said, lets = tmp_path / "keep.out", f"the firewall lets {NET} reach port {PORT}"
+    with said.open("w") as out:
+        keep = subprocess.Popen([sys.executable, "-c", code], stdout=out)
     try:
-        assert wait_for(lambda: len(door_rules(fw)) == 1)
+        # Wait for the line, not for the rule: the helper says it after nft is
+        # done, and a SIGTERM between the two (a busy PC) left the line out.
+        assert wait_for(lambda: said.read_text().count(lets) == 1, 30) and len(door_rules(fw)) == 1
         # A reload of the firewall loads the file again: the rule is gone.
-        assert wait_for(lambda: _reload(fw))
-        assert wait_for(lambda: len(door_rules(fw)) == 1)
+        edit(fw, rules=[r for r in rules(fw) if r.get("comment") != "yoga-door"])
+        assert wait_for(lambda: said.read_text().count(lets) == 2, 30) and len(door_rules(fw)) == 1
     finally:
         keep.send_signal(signal.SIGTERM)
-    out = keep.communicate(timeout=10)[0]
-    assert keep.returncode == 0
+    assert keep.wait(timeout=30) == 0
     assert [r["comment"] for r in rules(fw)] == ["ssh"]
-    assert out.count(f"the firewall lets {NET} reach port {PORT}") == 2 and "is gone" in out
-
-
-def _reload(fw):
-    """Drop the rule as a reload would; False when the stub wrote in between."""
-    try:
-        edit(fw, rules=[r for r in rules(fw) if r.get("comment") != "yoga-door"])
-    except ValueError:
-        return False
-    return True
+    assert "is gone" in said.read_text()
 
 
 @pytest.mark.parametrize("bind, want", [(None, [["keep", "127.0.0.0/8", "0"]]), ("127.0.0.1", [])])
