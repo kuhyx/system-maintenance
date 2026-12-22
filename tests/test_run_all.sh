@@ -29,6 +29,13 @@ bash "$RUN_ALL" --nosuchflag >/dev/null && fail "an unknown option must fail"
 source "$RUN_ALL"
 set -e
 
+# --- the parts in setup/ ----------------------------------------------------
+[[ "$HERE" == "$(cd "$SCRIPT_DIR/.." && pwd)" ]] || fail "HERE must be the folder of the script"
+for stage in "${ALL_STAGES[@]}"; do
+	declare -F "stage_$stage" >/dev/null || part "$(stage_part "$stage")"
+	declare -F "stage_$stage" >/dev/null || fail "no part holds the stage $stage"
+done
+
 # --- partition names --------------------------------------------------------
 [[ "$(part_of /dev/sda 2)" == /dev/sda2 ]] || fail "part_of sda"
 [[ "$(part_of /dev/nvme0n1 2)" == /dev/nvme0n1p2 ]] || fail "part_of nvme"
@@ -74,6 +81,8 @@ PATH="$stub:$PATH" RUN_ALL_WIPE_DISK=/dev/sd pick_disk >/dev/null 2>&1 && fail "
 [[ "$(RUN_ALL_PASSWORD=pw pick_password)" == pw ]] || fail "pick_password"
 
 # --- what gets installed per repo -------------------------------------------
+# install_repo, in setup/run_all_stages.sh, reads these.
+# shellcheck disable=SC2034
 DRY=1 HW_GPU=none HW_RAM_MB=7680 ROLE=extra
 mkdir -p "$RUN_ALL_SRC"/{g,m,s} "$STATE/installed"
 git init -q "$RUN_ALL_SRC/a"
@@ -89,6 +98,34 @@ git -C "$RUN_ALL_SRC/a" rev-parse HEAD >"$STATE/installed/a"
 [[ "$(install_repo a - - auto)" == *"ok       install a"* ]] || fail "repo installed at this commit"
 git -C "$RUN_ALL_SRC/a" -c user.name=t -c user.email=t@t commit -q --allow-empty -m two
 [[ "$(install_repo a - - auto)" == *"missing  install a"* ]] || fail "a new commit must install again"
+
+# A real install: a function and a chain of commands both run, under one
+# time limit, and a pass leaves the stamp.
+DRY=0
+[[ "$(install_repo a - - auto)" == *"done     install a"* ]] || fail "auto must run"
+[[ "$(cat "$STATE/installed/a")" == "$(git -C "$RUN_ALL_SRC/a" rev-parse HEAD)" ]] || fail "stamp after a pass"
+rm "$STATE/installed/a"
+[[ "$(install_repo a - - 'true && touch made')" == *"done     install a"* ]] || fail "a chain of commands"
+[[ -e "$RUN_ALL_SRC/a/made" ]] || fail "the chain must run in the repo"
+rm "$STATE/installed/a"
+[[ "$(install_repo a - - 'false && touch never')" == *"FAILED   install a"* ]] || fail "a failed installer"
+[[ ! -e "$STATE/installed/a" ]] || fail "no stamp after a failure"
+grep -q '^##### .* install a$' "$STATE/run.log" || fail "the log must name each step"
+
+# What only the owner can give: listed as his turn, not as failed.
+has_tty() { return 1; }
+[[ "$(install_repo a tty - 'touch asked')" == *"you      a asks questions"* ]] || fail "tty with no terminal"
+[[ ! -e "$RUN_ALL_SRC/a/asked" ]] || fail "an installer that asks must not run with no terminal"
+[[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == \
+	*"you      a waits for ~/.config/home_guard/firebase_auth.json: cd "*"tool.seed_session"* ]] || fail "file need"
+[[ "$(file_hint .config/crdt-sync/firebase.json)" == *"from the main PC"* ]] || fail "hint for a config"
+mkdir -p "$HOME/.config/home_guard"
+: >"$HOME/.config/home_guard/firebase_auth.json"
+[[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == *"done     install a"* ]] ||
+	fail "the file is there"
+[[ "$(install_repo a tty - 'touch asked')" == *"ok       install a"* ]] || fail "installed: no terminal needed"
+out="$(TURNS=() && turn "gh is not signed in" "gh auth login" >/dev/null && echo "${#TURNS[@]} ${TURNS[0]}")"
+[[ "$out" == "1 gh is not signed in: gh auth login" ]] || fail "turn must keep the line for the summary"
 
 # --- hardware ---------------------------------------------------------------
 detect_hardware

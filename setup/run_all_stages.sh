@@ -1,0 +1,165 @@
+#!/bin/bash
+
+# The stages of run_all.sh that need the repos on disk: tune, packages,
+# install, verify. run_all.sh loads this file (see part there); it does
+# nothing by itself.
+# shellcheck disable=SC2016,SC2034,SC2154
+
+# The zram device is swap and its configured size is within 5 % of the wanted
+# one. The margin is there because MemTotal moves by a few MB between kernels,
+# and a resize has to swap everything back in first.
+zram_ok() {
+    local have
+    have="$(sed -n 's/^zram-size *= *//p' /etc/systemd/zram-generator.conf 2>/dev/null)"
+    [[ "$have" =~ ^[0-9]+$ ]] || return 1
+    ((have * 100 >= HW_ZRAM_MIB * 95 && have * 100 <= HW_ZRAM_MIB * 105)) || return 1
+    grep -q zram < <(swapon --show=NAME --noheadings)
+}
+
+stage_tune() {
+    say "  note     ${HW_RAM_MB} MB RAM, ${HW_THREADS} threads, GPU ${HW_GPU}, laptop ${HW_LAPTOP}: tier ${HW_TIER}"
+    local zram="$SRC/testsAndMisc/linux_configuration/fixes/setup_zram.sh"
+    # After a kernel upgrade the running kernel's modules are gone from disk
+    # until the next boot, so nothing that loads a module (zram) can work.
+    if [[ -d "/lib/modules/$(uname -r)" ]]; then
+        step "zram swap of ${HW_ZRAM_MIB} MiB" zram_ok \
+            "as_root env ZRAM_SIZE_MIB=$HW_ZRAM_MIB timeout 180 bash '$zram'"
+    else
+        need_reboot "zram swap (the kernel was upgraded: its modules load after a reboot)"
+    fi
+    step "build tools use $HW_JOBS jobs" \
+        "grep -qs '^MAKEFLAGS=-j$HW_JOBS\$' ~/.config/environment.d/50-run-all.conf" \
+        "mkdir -p ~/.config/environment.d && printf 'MAKEFLAGS=-j%s\nCARGO_BUILD_JOBS=%s\nCMAKE_BUILD_PARALLEL_LEVEL=%s\n' $HW_JOBS $HW_JOBS $HW_JOBS > ~/.config/environment.d/50-run-all.conf"
+    [[ "$HW_TIER" == small ]] || return 0
+    # A small PC gets the kill-before-freeze guard: systemd-oomd ends the
+    # biggest user cgroup when memory pressure stays high or swap runs out.
+    step "systemd-oomd is on" 'systemctl is-active systemd-oomd' \
+        'as_root systemctl enable --now systemd-oomd'
+    step "oomd watches the user session" \
+        'grep -qs ManagedOOMMemoryPressure=kill /etc/systemd/system/user@.service.d/10-oomd.conf' \
+        'as_root install -d /etc/systemd/system/user@.service.d /etc/systemd/system/-.slice.d && printf "[Service]\nManagedOOMMemoryPressure=kill\nManagedOOMMemoryPressureLimit=50%%\n" | as_root tee /etc/systemd/system/user@.service.d/10-oomd.conf && printf "[Slice]\nManagedOOMSwap=kill\n" | as_root tee /etc/systemd/system/-.slice.d/10-oomd.conf && as_root systemctl daemon-reload'
+}
+
+stage_packages() {
+    # The list holds 32-bit packages (Steam, Wine): they live in multilib.
+    step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
+        'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'
+    step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
+    if ((DRY)); then
+        python3 "$SELF_REPO/bin/pkgsync.py" diff 2>/dev/null | tail -n 5
+    else
+        say "  ...      first package sync (long on a new PC)"
+        python3 "$SELF_REPO/bin/pkgsync.py" sync </dev/null >>"$STATE/run.log" 2>&1 ||
+            say "  note     pkgsync reported problems: ~/.local/state/pkgsync/report.txt"
+    fi
+}
+
+# auto_deps: fetch what the lock files of the repo in $PWD name, nothing else.
+auto_deps() {
+    local p
+    [[ ! -f uv.lock ]] || uv sync --frozen || return 1
+    [[ ! -f pnpm-lock.yaml ]] || pnpm install --frozen-lockfile || return 1
+    [[ ! -f package-lock.json ]] || npm ci || return 1
+    [[ ! -f bun.lock ]] || bun install --frozen-lockfile || return 1
+    for p in pubspec.yaml app/pubspec.yaml; do
+        [[ ! -f "$p" ]] || (cd "$(dirname "$p")" && flutter pub get) || return 1
+    done
+}
+# The install command runs in its own bash (so one time limit covers all of
+# it): that bash must know this function.
+export -f auto_deps
+
+# The installer of this repo has passed at the commit checked out now.
+stamp_ok() { [[ "$(cat "$STATE/installed/$1" 2>/dev/null)" == "$(git -C "$2" rev-parse HEAD 2>/dev/null)" ]]; }
+
+# How the owner makes a file that an installer waits for.
+file_hint() {
+    case "$1" in
+        .config/crdt-sync/*) printf 'copy ~/.config/crdt-sync from the main PC' ;;
+        */firebase_auth.json) printf 'cd %s/utils/crdt-sync && python3 -m tool.seed_session --help' "$SRC" ;;
+        *) printf 'make it, or copy it from the main PC' ;;
+    esac
+}
+
+# install_repo <repo> <needs> <check> <install>: one line of setup/repos.conf.
+install_repo() {
+    local repo="$1" needs="$2" check="$3" act="$4" need dir io='</dev/null' fg=''
+    dir="$(repo_dir "$repo")"
+    [[ -d "$dir" ]] || { say "  skip     $repo (not cloned)"; return 0; }
+    [[ "$act" != skip ]] || { say "  skip     $repo (nothing to install on a PC)"; return 0; }
+    [[ "$act" != auto ]] || act=auto_deps
+    [[ "$check" != - ]] || check="stamp_ok '$repo' '$dir'"
+    for need in ${needs//,/ }; do
+        case "$need" in
+            gpu) [[ "$HW_GPU" == nvidia ]] || { say "  skip     $repo (needs an NVIDIA GPU)"; return 0; } ;;
+            ram*) ((HW_RAM_MB >= ${need#ram} * 1000)) || { say "  skip     $repo (needs ${need#ram} GB of RAM)"; return 0; } ;;
+            main) [[ "$ROLE" == main ]] || { say "  skip     $repo (only on the main PC: RUN_ALL_ROLE=main)"; return 0; } ;;
+        esac
+    done
+    # What only the owner can give. Asked for only while the repo is not
+    # installed: an installed one needs no terminal and no session.
+    if ! (cd "$dir" && eval "$check") >/dev/null 2>&1; then
+        for need in ${needs//,/ }; do
+            case "$need" in
+                tty)
+                    has_tty || { turn "$repo asks questions" "run this script in a terminal"; return 0; }
+                    # The installer gets the terminal; the screen and the
+                    # log both get what it prints.
+                    io='</dev/tty 2>&1 | tee /dev/tty' fg=--foreground ;;
+                file:*)
+                    [[ -r "$HOME/${need#file:}" ]] ||
+                        { turn "$repo waits for ~/${need#file:}" "$(file_hint "${need#file:}")"; return 0; } ;;
+            esac
+        done
+    fi
+    step "install $repo" "cd '$dir' && $check" \
+        "cd '$dir' && timeout $fg 3600 bash -c $(printf '%q' "$act") $io && git rev-parse HEAD >'$STATE/installed/$repo'"
+}
+
+# setup/repos.conf holds one line a repo; a cloned repo with no line gets
+# its dependencies only.
+stage_install() {
+    local conf="$HERE/setup/repos.conf" repo needs check act dir
+    [[ -r "$conf" ]] || conf="$SELF_REPO/setup/repos.conf"
+    local -A seen=()
+    mkdir -p "$STATE/installed"
+    # Installers unpack big downloads in the temp folder (the Godot export
+    # templates: 3 GB). /tmp is RAM, and on a small PC that fills it: for
+    # this stage the temp folder is on the disk.
+    if ((DRY == 0)); then
+        export TMPDIR="$STATE/tmp"
+        rm -rf "$TMPDIR"
+        mkdir -p "$TMPDIR"
+    fi
+    # The units of todoImplementer start uv by this path; pacman has it in /usr/bin.
+    step "uv at ~/.local/bin/uv" '[[ -x ~/.local/bin/uv ]]' \
+        'mkdir -p ~/.local/bin && ln -s "$(command -v uv)" ~/.local/bin/uv'
+    # One key signs the logs of every lock (screen-locker and the guards).
+    step "key that signs the lock logs" '[[ -r /etc/workout-locker/hmac.key ]]' \
+        'as_root install -d -m 755 /etc/workout-locker && head -c 32 /dev/urandom | as_root install -m 644 /dev/stdin /etc/workout-locker/hmac.key'
+    [[ -r "$conf" ]] || { say "  FAILED   no $conf"; N_FAILED=$((N_FAILED + 1)); FAILED+=("repos.conf"); return 0; }
+    while IFS='|' read -r repo needs check act; do
+        repo="${repo// /}"; needs="${needs// /}"
+        [[ -n "$repo" && "$repo" != \#* ]] || continue
+        check="${check#"${check%%[![:space:]]*}"}"; check="${check%"${check##*[![:space:]]}"}"
+        act="${act#"${act%%[![:space:]]*}"}"; act="${act%"${act##*[![:space:]]}"}"
+        seen[$repo]=1
+        install_repo "$repo" "$needs" "$check" "$act"
+    done <"$conf"
+    for dir in "$SRC"/*/; do
+        repo="$(basename "$dir")"
+        [[ -d "$dir/.git" && -z "${seen[$repo]:-}" ]] || continue
+        install_repo "$repo" - - auto
+    done
+    if ((DRY == 0)); then
+        rm -rf "$TMPDIR"
+        unset TMPDIR
+    fi
+}
+
+stage_verify() {
+    step "no failed system unit" '[[ -z "$(systemctl --failed --no-legend --plain)" ]]' 'false'
+    step "no failed user unit" '[[ -z "$(systemctl --user --failed --no-legend --plain)" ]]' 'false'
+    step "1 GB of memory is free to use" '(( $(awk "/^MemAvailable:/{print \$2}" /proc/meminfo) > 1000000 ))' 'false'
+    step "10 GB of disk is free" '(( $(df --output=avail -k / | tail -1) > 10000000 ))' 'false'
+}

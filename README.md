@@ -169,7 +169,7 @@ It works in these stages, in this order.
   It copies the Wi-Fi you joined with `iwctl`.
   Then you pull the stick out and reboot.
   The rest runs by itself the first time you log in.
-- `base` gets `git`, `gh`, `yay` and the build tools.
+- `base` gets `git`, `gh`, `yay`, the build tools and the `claude` CLI.
 - `repos` gets each repo that is not here yet.
   Sign in with `gh auth login` first, or it gets just the public ones.
 - `tune` fits the PC to its hardware.
@@ -182,7 +182,20 @@ It works in these stages, in this order.
   The `setup/repos.conf` file holds one line for each repo.
   A repo with no line gets just what its lock files name.
   A repo that needs a big GPU is left out on a PC with none.
+  The temp folder of this stage is on the disk, not in RAM.
 - `verify` checks for failed units, free memory and free disk.
+
+Some things just you can give: a sign-in, a session file, an answer.
+The script does not fail on these.
+It lists them at the end under "your turn", each with the command to run.
+Do them, then run the script again.
+
+The script is in three files.
+The `run_all.sh` file holds the first stages and loads the other two when it needs them.
+The `setup/run_all_disk.sh` file holds the `disk` stage.
+The `setup/run_all_stages.sh` file holds the stages from `tune` to `verify`.
+It takes them from this repo when the repo is on the disk, and from `GitHub` when it is not.
+The log at `~/.local/state/run_all/run.log` names each step before the output of that step.
 
 These lines show the other ways to run it.
 
