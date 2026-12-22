@@ -183,6 +183,9 @@ stage_tune() {
 }
 
 stage_packages() {
+    # The list holds 32-bit packages (Steam, Wine): they live in multilib.
+    step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
+        'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'
     step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
     if ((DRY)); then
         python3 "$SELF_REPO/bin/pkgsync.py" diff 2>/dev/null | tail -n 5
