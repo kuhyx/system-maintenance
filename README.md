@@ -178,6 +178,10 @@ It works in these stages, in this order.
   A PC with less than 12 GB of RAM also gets `systemd-oomd`.
   That ends the one app that eats the memory before the whole PC stalls.
 - `packages` turns on `multilib` and runs `pkgsync`.
+  The `setup/pins.conf` file lists the packages that must keep one version.
+  The script gets that version from `archive.archlinux.org`.
+  Then it tells `pacman` to hold the package.
+  Each game repo needs `Godot 4.7.2`, so the file lists it.
 - `install` runs the local installer of each repo.
   The `setup/repos.conf` file holds one line for each repo.
   A repo with no line gets just what its lock files name.

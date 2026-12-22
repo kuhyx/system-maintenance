@@ -40,18 +40,61 @@ stage_tune() {
         'as_root install -d /etc/systemd/system/user@.service.d /etc/systemd/system/-.slice.d && printf "[Service]\nManagedOOMMemoryPressure=kill\nManagedOOMMemoryPressureLimit=50%%\n" | as_root tee /etc/systemd/system/user@.service.d/10-oomd.conf && printf "[Slice]\nManagedOOMSwap=kill\n" | as_root tee /etc/systemd/system/-.slice.d/10-oomd.conf && as_root systemctl daemon-reload'
 }
 
+PACMAN_CONF="${RUN_ALL_PACMAN_CONF:-/etc/pacman.conf}"
+
+# pin_held <package>: pacman.conf names it in IgnorePkg, so an upgrade of the
+# system leaves it alone.
+pin_held() {
+    local words word
+    read -ra words < <(sed -n 's/^IgnorePkg[[:space:]]*=//p' "$PACMAN_CONF" 2>/dev/null | tr '\n' ' ')
+    for word in "${words[@]}"; do
+        [[ "$word" != "$1" ]] || return 0
+    done
+    return 1
+}
+
+pin_hold() {
+    if grep -q '^IgnorePkg' "$PACMAN_CONF"; then
+        as_root sed -i "0,/^IgnorePkg/ s/^IgnorePkg.*/& $1/" "$PACMAN_CONF"
+    else
+        as_root sed -i "0,/^\[options\]/ s/^\[options\]/&\nIgnorePkg = $1/" "$PACMAN_CONF"
+    fi
+}
+
+pin_ok() { [[ "$(pacman -Q "$1" 2>/dev/null)" == "$1 $2" ]] && pin_held "$1"; }
+
+# pin_set <package> <version>: put this version in (the Arch archive keeps
+# every old package) and hold it.
+pin_set() {
+    local url="https://archive.archlinux.org/packages/${1:0:1}/$1/$1-$2"
+    [[ "$(pacman -Q "$1" 2>/dev/null)" == "$1 $2" ]] ||
+        as_root pacman -U --noconfirm "$url-x86_64.pkg.tar.zst" ||
+        as_root pacman -U --noconfirm "$url-any.pkg.tar.zst" || return 1
+    pin_held "$1" || pin_hold "$1"
+}
+
 stage_packages() {
+    local pins="$HERE/setup/pins.conf" name version
     # The list holds 32-bit packages (Steam, Wine): they live in multilib.
     step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
         'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'
-    step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
+    # Before the package sync: it installs only what is not there, so a held
+    # package stays at its version.
+    [[ -r "$pins" ]] || pins="$SELF_REPO/setup/pins.conf"
+    while read -r name version _ <&3; do
+        [[ -n "$name" && "$name" != \#* ]] || continue
+        step "$name held at $version" "pin_ok '$name' '$version'" "pin_set '$name' '$version'"
+    done 3< <(cat "$pins" 2>/dev/null)
     if ((DRY)); then
         python3 "$SELF_REPO/bin/pkgsync.py" diff 2>/dev/null | tail -n 5
     else
         say "  ...      first package sync (long on a new PC)"
+        printf '\n##### %s package sync\n' "$(date +%T)" >>"$STATE/run.log"
         python3 "$SELF_REPO/bin/pkgsync.py" sync </dev/null >>"$STATE/run.log" 2>&1 ||
             say "  note     pkgsync reported problems: ~/.local/state/pkgsync/report.txt"
     fi
+    # After the sync: a timer that is turned on late starts a sync at once.
+    step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
 }
 
 # auto_deps: fetch what the lock files of the repo in $PWD name, nothing else.
@@ -130,6 +173,9 @@ stage_install() {
         export TMPDIR="$STATE/tmp"
         rm -rf "$TMPDIR"
         mkdir -p "$TMPDIR"
+        # npm from pacman keeps global tools in /usr, where only root writes:
+        # an installer that runs `npm install -g` gets ~/.local instead.
+        [[ -w "$(npm config get prefix 2>/dev/null)/lib/node_modules" ]] || export npm_config_prefix="$HOME/.local"
     fi
     # The units of todoImplementer start uv by this path; pacman has it in /usr/bin.
     step "uv at ~/.local/bin/uv" '[[ -x ~/.local/bin/uv ]]' \

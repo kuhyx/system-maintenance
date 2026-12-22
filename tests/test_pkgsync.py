@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
+import threading
 from pathlib import Path
 
 import pkgsync
+import pytest
 from pkgsync import Plan, plan
 
 
@@ -121,3 +124,17 @@ def test_one_by_one_managers_use_their_sources() -> None:
     fake = Fake()
     pkgsync.apply(uv, Plan({}, install={"ruff": "", "local": "~/src/local"}), fake, [])
     assert fake.ran == ["uv tool install --from " + str(pkgsync.HOME / "src/local") + " local", "uv tool install ruff"]
+
+
+def test_a_second_sync_waits_for_the_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+    monkeypatch.setattr(pkgsync, "STATE_DIR", tmp_path)
+    monkeypatch.setattr(pkgsync, "_sync", lambda _runner: ran.append("sync") or 0)
+    with (tmp_path / "lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        second = threading.Thread(target=pkgsync.cmd_sync, args=(Fake(),))
+        second.start()
+        second.join(0.3)
+        assert second.is_alive() and ran == []
+    second.join(5)
+    assert ran == ["sync"]

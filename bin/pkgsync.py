@@ -21,6 +21,7 @@ A PC's first sync removes nothing; its extra packages are only reported.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import fnmatch
 import json
 import os
@@ -288,6 +289,15 @@ def cmd_diff(runner: Run) -> int:
 
 
 def cmd_sync(runner: Run) -> int:
+    # One sync at a time: the timer and a sync started by hand (run_all.sh)
+    # would run two yay at once. The second one waits for the first.
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with (STATE_DIR / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _sync(runner)
+
+
+def _sync(runner: Run) -> int:
     report: list[str] = []
     # Retried once: a fetch running at the same moment (deploy.sh's) can make
     # pull fail with "Cannot rebase onto multiple branches".

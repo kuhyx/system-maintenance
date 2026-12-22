@@ -127,6 +127,28 @@ mkdir -p "$HOME/.config/home_guard"
 out="$(TURNS=() && turn "gh is not signed in" "gh auth login" >/dev/null && echo "${#TURNS[@]} ${TURNS[0]}")"
 [[ "$out" == "1 gh is not signed in: gh auth login" ]] || fail "turn must keep the line for the summary"
 
+# --- packages held at one version -------------------------------------------
+as_root() { "$@"; }
+PACMAN_CONF="$TMP_DIR/pacman.conf"
+printf '[options]\n#IgnorePkg   =\nHoldPkg = pacman glibc\n' >"$PACMAN_CONF"
+pin_held godot && fail "nothing is held yet"
+pin_hold godot
+[[ "$(grep -c '^IgnorePkg = godot$' "$PACMAN_CONF")" == 1 ]] || fail "the first held package"
+[[ "$(sed -n 2p "$PACMAN_CONF")" == "IgnorePkg = godot" ]] || fail "IgnorePkg belongs under [options]"
+pin_hold xorg-server
+grep -qx 'IgnorePkg = godot xorg-server' "$PACMAN_CONF" || fail "the second held package"
+pin_held godot || fail "godot is held"
+pin_held xorg-server || fail "the last name on the line is held"
+pin_held xorg && fail "half a name is not held"
+# pin_ok and pin_set, in setup/run_all_stages.sh, call it.
+# shellcheck disable=SC2329
+pacman() { echo "godot 4.7.2-1"; }
+pin_ok godot 4.7.2-1 || fail "held at the wanted version"
+pin_ok godot 4.8-1 && fail "held at another version"
+pin_set godot 4.7.2-1 || fail "nothing to do must pass"
+grep -qx 'IgnorePkg = godot xorg-server' "$PACMAN_CONF" || fail "a held package is not named twice"
+unset -f pacman
+
 # --- hardware ---------------------------------------------------------------
 detect_hardware
 [[ "$HW_TIER" =~ ^(small|medium|large)$ ]] || fail "tier"
