@@ -210,7 +210,8 @@ def terminator_terms() -> dict[str, dict]:
             except (ValueError, KeyError, IndexError, TypeError):
                 return None
 
-        for uuid in call("get_terminals") or []:
+        terminals = call("get_terminals")
+        for uuid in terminals if isinstance(terminals, list) else []:
             out[uuid] = {"window": call("get_window", uuid) or uuid,
                          "title": call("get_window_title", uuid) or ""}
     return out
