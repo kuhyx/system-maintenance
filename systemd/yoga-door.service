@@ -1,0 +1,15 @@
+[Unit]
+Description=Door for a new PC: it knocks with a code, a Claude session sets it up
+Documentation=file://__REPO__/setup/yoga_door.py
+# One PC, once: after it is let in the door stays shut (yoga_door.py reset).
+ConditionPathExists=!%h/.local/state/yoga-door/paired.json
+
+[Service]
+ExecStart=/usr/bin/python3 __REPO__/setup/yoga_door.py serve
+# At boot the network may not be up yet: try again.
+Restart=on-failure
+RestartSec=30
+Environment=SHELL=%s
+
+[Install]
+WantedBy=default.target

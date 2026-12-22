@@ -1,0 +1,55 @@
+# Set up the new PC that knocked on the door
+
+A PC on the home network ran the door's line with the right code at __WHEN__.
+It is `__USER__@__HOST__` (ssh port __PORT__). The door pinned its ssh host key
+and opened this session. kuhy asked for this on 2026-12-22: when he turns on
+his Lenovo Yoga 11e, this PC finds it and a Claude session sets it up for real,
+with this PC's GitHub and Claude sign-ins copied over "secure so they do not
+leak anywhere". He is at the new PC, not here: work alone, ask only where this
+file says so.
+
+## Rules
+
+- Reach the new PC only with `Y`, which stands for
+  `python3 __REPO__/setup/yoga_door.py ssh -- '<command>'`.
+  It uses the pinned host key. Never use plain `ssh`, never turn host key
+  checking off. If `Y` says the host key changed, stop and tell kuhy.
+- Secrets: never print, read, cat or copy a token or a credentials file, here
+  or on the new PC. Only `setup/yoga_signin_copy.sh` moves them. Do not run it
+  with `bash -x`. Do not put a secret in a command line or a file.
+- On the new PC you have sudo with no password until the door is closed.
+  Change only what the setup needs.
+
+## Steps
+
+1. Check who it is: `Y 'cat /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_version /sys/class/dmi/id/product_family; cat /etc/arch-release; nproc; free -m | sed -n 2p'`.
+   The Yoga says LENOVO and "11e". If this is some other PC, copy nothing:
+   ask kuhy here whether to go on, and wait for his answer. If you run with
+   no window to ask in, do not wait: copy nothing and go to steps 8 and 9.
+2. Base stage, with no terminal, so the two sign-ins are left as "your turn":
+   `Y 'curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/run_all.sh | bash -s -- base'`
+3. Copy the sign-ins: `bash __REPO__/setup/yoga_signin_copy.sh`. It must
+   print two "copied" lines. If it fails, fix the cause; do not copy by hand.
+4. The full run, detached, so a dropped connection does not end it:
+   `Y 'setsid -f bash -c "curl -fsSL https://raw.githubusercontent.com/kuhyx/system-maintenance/main/run_all.sh | bash >\$HOME/run_all.out 2>&1" </dev/null >/dev/null 2>&1'`
+   Then look every 5 minutes: `Y 'tail -n 4 ~/run_all.out; grep -c "^== summary" ~/run_all.out'`.
+   It is done when the summary line is there. On the Yoga this takes 1 to 3
+   hours. The log of each step is `~/.local/state/run_all/run.log` there.
+5. If the summary asks for a reboot: `Y 'sudo systemctl reboot'`, wait until
+   `Y true` works again, and repeat step 4. A run does only what is left.
+6. If steps failed: read the log of the failed step and fix the cause. A
+   fault of this one PC: fix it there and run again. A fault of `run_all.sh`:
+   fix it in `__REPO__` with a test, commit, push, and run again.
+7. Verify: `Y 'bash ~/src/system-maintenance/run_all.sh verify'`,
+   `Y 'systemctl --failed --no-legend; systemctl --user --failed --no-legend'`,
+   `Y 'gh auth status'` (gh masks the token itself) and
+   `Y 'stat -c %a ~/.claude/.credentials.json'` (must say 600).
+8. Close the door on the new PC, also when the setup did not finish:
+   `Y 'sudo /var/lib/yoga-door/undo.sh'`. It takes the sudo rule, the key and
+   the units away, and turns sshd off if it was off before. Then `Y true`
+   must fail. Then on this PC: `bash __REPO__/bin/install_yoga_door.sh --remove`.
+9. Report to kuhy in plain words: what is set up, what failed and why, each
+   "your turn" line of the last summary, and that the door is closed. Tell
+   him too: both PCs now share one Claude sign-in, so if one of them asks to
+   sign in again, he runs `claude` there and signs in once. Write the same
+   report to `__STATE__/report.txt` as well: he may not see this window.
