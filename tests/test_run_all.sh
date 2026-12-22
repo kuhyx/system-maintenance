@@ -127,6 +127,19 @@ mkdir -p "$HOME/.config/home_guard"
 [[ "$(install_repo a tty - 'touch asked')" == *"ok       install a"* ]] || fail "installed: no terminal needed"
 out="$(TURNS=() && turn "gh is not signed in" "gh auth login" >/dev/null && echo "${#TURNS[@]} ${TURNS[0]}")"
 [[ "$out" == "1 gh is not signed in: gh auth login" ]] || fail "turn must keep the line for the summary"
+# A repo that fetches from a private repo waits for the GitHub sign-in.
+git init -q "$RUN_ALL_SRC/b"
+git -C "$RUN_ALL_SRC/b" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
+# shellcheck disable=SC2329  # install_repo calls gh
+gh() { [[ "${GH_SIGNED_IN:-0}" == 1 ]]; }
+[[ "$(install_repo b gh '[[ -e fetched ]]' 'touch fetched')" == *"you      b waits for the GitHub sign-in: gh auth login"* ]] ||
+	fail "gh need, signed out"
+[[ ! -e "$RUN_ALL_SRC/b/fetched" ]] || fail "no fetch from a private repo before the sign-in"
+GH_SIGNED_IN=1
+[[ "$(install_repo b gh '[[ -e fetched ]]' 'touch fetched')" == *"done     install b"* ]] || fail "gh need, signed in"
+unset -f gh
+grep -q '^macro-cam | gh |' "$SCRIPT_DIR/../setup/repos.conf" || fail "macro-cam must wait for the sign-in"
+grep -q '^testsAndMisc | tty |' "$SCRIPT_DIR/../setup/repos.conf" || fail "the system setup asks: it needs a terminal"
 
 # --- packages held at one version -------------------------------------------
 as_root() { "$@"; }

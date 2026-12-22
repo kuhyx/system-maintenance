@@ -153,6 +153,9 @@ install_repo() {
                 file:*)
                     [[ -r "$HOME/${need#file:}" ]] ||
                         { turn "$repo waits for ~/${need#file:}" "$(file_hint "${need#file:}")"; return 0; } ;;
+                gh)
+                    gh auth status >/dev/null 2>&1 ||
+                        { turn "$repo waits for the GitHub sign-in" "gh auth login"; return 0; } ;;
             esac
         done
     fi
