@@ -172,11 +172,13 @@ It works in these stages, in this order.
 - `base` gets `git`, `gh`, `yay`, the build tools and the `claude` CLI.
 - `repos` gets each repo that is not here yet.
   Sign in with `gh auth login` first, or it gets just the public ones.
-- `tune` fits the PC to its hardware.
-  It reads the RAM, the CPU threads and the GPU.
+- `tune` sets the PC up for the parts it has.
+  It reads the RAM size, the count of `CPU` threads and the `GPU`.
   It sets up `zram` swap at the size that fits the RAM.
-  A PC with less than 12 GB of RAM also gets `systemd-oomd`.
-  That ends the one app that eats the memory before the whole PC stalls.
+  It adds `~/.local/bin` to the `PATH` that each new shell gets.
+  It adds the same path for each job that `systemd` runs for the user.
+  A PC with less than 12 `GB` of RAM also gets `systemd-oomd`.
+  That ends the one app that eats the RAM before the whole PC stalls.
 - `packages` turns on `multilib` and runs `pkgsync`.
   The `setup/pins.conf` file lists the packages that must keep one version.
   The script gets that version from `archive.archlinux.org`.

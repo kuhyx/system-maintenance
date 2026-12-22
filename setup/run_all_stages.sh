@@ -16,8 +16,26 @@ zram_ok() {
     grep -q zram < <(swapon --show=NAME --noheadings)
 }
 
+PROFILE_D="${RUN_ALL_PROFILE_D:-/etc/profile.d}"
+
+# ~/.local/bin on the PATH of each new terminal (a login shell reads
+# /etc/profile.d) and of each user unit (the user manager reads
+# environment.d). run_all.sh adds it to its own PATH only, so what the
+# installers put there (claude, the uv tools) was "not found" after the run.
+local_bin_ok() {
+    grep -qs local/bin "$PROFILE_D/10-local-bin.sh" &&
+        grep -qs local/bin ~/.config/environment.d/49-local-bin.conf
+}
+
+local_bin_set() {
+    printf '%s\n' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$PATH" ;; esac' |
+        as_root tee "$PROFILE_D/10-local-bin.sh" >/dev/null || return 1
+    mkdir -p ~/.config/environment.d
+    printf '%s\n' 'PATH=${HOME}/.local/bin:${PATH}' >~/.config/environment.d/49-local-bin.conf
+}
+
 stage_tune() {
-    say "  note     ${HW_RAM_MB} MB RAM, ${HW_THREADS} threads, GPU ${HW_GPU}, laptop ${HW_LAPTOP}: tier ${HW_TIER}"
+    say "  note    ${HW_RAM_MB} MB RAM, ${HW_THREADS} threads, GPU ${HW_GPU}, laptop ${HW_LAPTOP}: tier ${HW_TIER}"
     local zram="$SRC/testsAndMisc/linux_configuration/fixes/setup_zram.sh"
     # After a kernel upgrade the running kernel's modules are gone from disk
     # until the next boot, so nothing that loads a module (zram) can work.
@@ -30,6 +48,7 @@ stage_tune() {
     step "build tools use $HW_JOBS jobs" \
         "grep -qs '^MAKEFLAGS=-j$HW_JOBS\$' ~/.config/environment.d/50-run-all.conf" \
         "mkdir -p ~/.config/environment.d && printf 'MAKEFLAGS=-j%s\nCARGO_BUILD_JOBS=%s\nCMAKE_BUILD_PARALLEL_LEVEL=%s\n' $HW_JOBS $HW_JOBS $HW_JOBS > ~/.config/environment.d/50-run-all.conf"
+    step "$HOME/.local/bin on the PATH" local_bin_ok local_bin_set
     [[ "$HW_TIER" == small ]] || return 0
     # A small PC gets the kill-before-freeze guard: systemd-oomd ends the
     # biggest user cgroup when memory pressure stays high or swap runs out.

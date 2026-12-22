@@ -163,7 +163,19 @@ pin_set godot 4.7.2-1 || fail "nothing to do must pass"
 grep -qx 'IgnorePkg = godot xorg-server' "$PACMAN_CONF" || fail "a held package is not named twice"
 unset -f pacman
 
-# --- hardware ---------------------------------------------------------------
+# --- ~/.local/bin on the PATH -----------------------------------------------
+PROFILE_D="$TMP_DIR/profile.d"
+mkdir -p "$PROFILE_D"
+local_bin_ok && fail "no PATH file is there yet"
+local_bin_set || fail "local_bin_set"
+local_bin_ok || fail "both PATH files must be there"
+got="$(HOME=/h PATH=/usr/bin bash -c "source '$PROFILE_D/10-local-bin.sh'; source '$PROFILE_D/10-local-bin.sh'; echo \"\$PATH\"")"
+[[ "$got" == /h/.local/bin:/usr/bin ]] || fail "a login shell must get ~/.local/bin one time, got: $got"
+# shellcheck disable=SC2016  # the user manager expands these, not this shell
+grep -qxF 'PATH=${HOME}/.local/bin:${PATH}' "$HOME/.config/environment.d/49-local-bin.conf" ||
+	fail "user units must get ~/.local/bin"
+
+# --- hardware---------------------------------------------------------------
 detect_hardware
 [[ "$HW_TIER" =~ ^(small|medium|large)$ ]] || fail "tier"
 ((HW_JOBS >= 1 && HW_JOBS <= HW_THREADS)) || fail "build jobs"
