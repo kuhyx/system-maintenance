@@ -97,33 +97,20 @@ The tool never wipes a file for good.
 bin/home_tidy.py check                 # it checks the rules and gives exit 1 if one fails
 bin/home_tidy.py sweep [--dry-run]     # it moves each odd top thing to ~/inbox and logs it
 bin/home_tidy.py undo [last|all|<ts>]  # it rolls back sweeps, last first, but never the big move
+bin/home_tidy.py layout [--check]      # it sets up the tool paths and user folders of a new PC
 bin/home_tidy.py migrate --plan        # it shows the plan of the big move and just reads
 bin/home_tidy.py migrate --apply --yes # it makes the big move, logs each step, and checks its work
 bin/install_home_tidy.sh               # it sets up the timer and the note in ~/.zshrc
 ```
 
-The big move puts each part of `~` in its new place at once.
-You run it just once.
-A crash may stop the `migrate --apply` step part way.
-Then the next run picks up the work where it left off.
+The `layout` command gives a new PC the same paths as the main PC.
+It writes its block of paths to `~/.zshenv` when that file has none.
+That block puts the files of Go, Flutter and the Android `SDK` in `~/sdk`.
+The command sets each `XDG` folder that is not as `home-tidy.toml` says.
+The install stage of `run_all.sh` runs that command as its first step.
 The `--remove` flag of `install_home_tidy.sh` takes the timer and the note out.
-
-The scan found each link to an old path that it could.
-The big move points each such link to the new path.
-
-- It does that in the `systemd` files, in `/usr/local/bin`, and in `i3`.
-- It does that in `~/.claude`, `~/.claude.json`, and the `#!` lines in each `venv`.
-- It does that in the `editable` installs and the git hooks.
-- It does that in the `compose` files too.
-- It does that in code like `Path.home() / "name"` too.
-
-In each repo, it commits the files that it changed and that git tracks.
-The `pre-commit` gate of that repo checks each such commit.
-It leaves a `symlink` at each old path as a bridge for 14 days.
-Then it moves each bridge out of the way.
-It checks all paths once more.
-If that check comes back clean, it drops each bridge at once.
 The tool keeps its state in `~/.local/state/home-tidy/`.
+`DOCS_HOME_TIDY.md` tells what the big move does.
 
 ## Each PC keeps the same packages
 
