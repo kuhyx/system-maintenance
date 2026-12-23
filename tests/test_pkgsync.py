@@ -203,6 +203,20 @@ def test_a_name_a_package_here_provides_is_left_out() -> None:
     assert fake.ran[-1] == S + "vim"
 
 
+def test_a_name_in_conflict_with_a_build_that_is_here_is_left_out() -> None:
+    # What pacman 7.1 said on the Yoga, 2026-12-23: it has seahorse-git (which provides no seahorse).
+    both = ":: seahorse-1:47.0.1-7 and seahorse-git-43.0+39+g75a7140d-1 are in conflict"
+    said = f"{both}. Remove seahorse-git? [y/N] error: unresolvable package conflicts detected\n\n{both}\n"
+    fake = Fake(said={"pacman -T a seahorse z": (127, "a\nseahorse\nz\n"), S + "a seahorse z": (1, said)})
+    report: list[str] = []
+    pkgsync.apply(PACMAN, Plan({}, install=dict.fromkeys(["a", "seahorse", "z"], "")), fake, report)
+    assert fake.ran[-2:] == [S + "a seahorse z", S + "a z"]
+    assert report == ["pacman: seahorse: left out, seahorse-git is here and the two are in conflict", "pacman: installed a z"]
+    assert not any("FAILED" in line for line in report)  # so the sync ends with 0
+    # Two names of the list in conflict with each other, or a conflict of a dependency: not this case.
+    assert _pkgsync_install.in_conflict(":: a-1-1 and z-2-1 are in conflict\n:: dep-1-1 and old-1-1 are in conflict", ["a", "z"]) == {}
+
+
 def test_a_locked_database_starts_no_transaction() -> None:
     # The Yoga, 2026-12-23: a lock from 5 November failed each of 320 installs.
     _pkgsync_install.PACMAN_LOCK.touch()
