@@ -192,7 +192,8 @@ def i3_windows(tree: dict, pid_of: Callable[[int], int | None]) -> list[I3Window
 
 def build_snapshot(windows: list[I3Window], terms: dict[str, dict], procs: dict[int, Proc],
                    sessions: dict[int, dict], *, now: float, i3_pid: int | None,
-                   clients: dict[int, dict] | None = None, focused: str | None = None) -> dict:
+                   clients: dict[int, dict] | None = None, focused: str | None = None,
+                   tray: list[int] | None = None) -> dict:
     kids = children_of(procs)
     shells = terminal_shells(procs)
     out: list[dict] = []
@@ -232,6 +233,12 @@ def build_snapshot(windows: list[I3Window], terms: dict[str, dict], procs: dict[
                        "cmdline": split_cmdline(p.cmdline), "cwd": p.cwd, "pid": w.pid,
                        "title": w.title}
         out.append(seen[w.pid])
+
+    # An app that only shows an icon in the tray (Vesktop, flameshot).
+    for pid in tray or []:
+        p = procs.get(pid)
+        if pid not in seen and p and p.cmdline and not p.cgroup.endswith(".service"):
+            out.append({"kind": "tray", "cmdline": split_cmdline(p.cmdline), "cwd": p.cwd})
 
     return {"taken": now, "i3_pid": i3_pid, "focused": focused, "windows": out,
             "pyg": any(w.wm_class == PYG_CLASS for w in windows)}

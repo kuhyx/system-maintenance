@@ -15,7 +15,7 @@ CHROMIUMS = ("chrom", "helium", "brave", "vivaldi", "thorium", "edge")
 
 @dataclass
 class Step:
-    kind: str  # terminator | app | pyg
+    kind: str  # terminator | app | tray | pyg
     workspace: str | None
     argv: list[str]
     cwd: str | None = None
@@ -25,6 +25,19 @@ class Step:
 
 def is_chromium(cmd: list[str]) -> bool:
     return bool(cmd) and any(n in os.path.basename(cmd[0]).lower() for n in CHROMIUMS)
+
+
+# Started without this, it opens its window although it sat in the tray.
+TRAY_FLAG = {"vesktop": "--start-minimized"}
+
+
+def tray_cmdline(cmd: list[str], *, window: bool) -> list[str]:
+    """CMD, starting in the tray or (WINDOW) with its window."""
+    flag = TRAY_FLAG.get(os.path.basename(cmd[0]))
+    if not flag:
+        return cmd
+    rest = [a for a in cmd if a != flag]
+    return rest if window else [*rest, flag]
 
 
 def reopen_cmdline(cmd: list[str]) -> list[str]:
@@ -103,9 +116,13 @@ def restore_plan(snap: dict, *, now: float, shell: str) -> list[Step]:
                               payload=terminator_json(w, shell, note)))
         elif w["kind"] == "app":
             places = [{"title": w.get("title", ""), "workspace": w["workspace"]}, *w.get("others", [])]
-            steps.append(Step("app", w["workspace"], reopen_cmdline(w["cmdline"]), cwd=w.get("cwd"),
+            steps.append(Step("app", w["workspace"],
+                              tray_cmdline(reopen_cmdline(w["cmdline"]), window=True), cwd=w.get("cwd"),
                               wait_class=w.get("wm_class"),
                               payload={"places": places} if w.get("others") else {}))
+        elif w["kind"] == "tray":
+            steps.append(Step("tray", None, tray_cmdline(w["cmdline"], window=False), cwd=w.get("cwd"),
+                              payload={"was": w["cmdline"]}))
     if snap.get("pyg"):
         steps.append(Step("pyg", None, ["pacman-yay-gui"]))
     return steps

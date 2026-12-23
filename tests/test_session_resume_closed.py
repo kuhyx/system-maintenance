@@ -196,15 +196,17 @@ def test_a_boot_restore_leaves_a_closed_desktop_to_the_login() -> None:
 def test_restore_skips_an_app_the_login_started_and_shows_the_old_workspace(state, monkeypatch) -> None:
     snap = {"taken": time.time(), "i3_pid": 3, "focused": "4", "windows": [
         {"kind": "app", "workspace": "2", "wm_class": c, "cmdline": [c], "cwd": "/"} for c in ("a", "b")]}
+    snap["windows"] += [{"kind": "tray", "cmdline": [c], "cwd": "/"} for c in ("nm-applet", "flameshot")]
     sr.save(snap, state / "closed.json")
     tree = {"type": "workspace", "name": "1", "nodes": [{"window": 5, "window_properties": {"class": "a"}}]}
     ran, steps = [], []
     monkeypatch.setattr(sr, "i3_tree", lambda _s: tree)
     monkeypatch.setattr(sr.time, "sleep", lambda _s: None)
     monkeypatch.setattr(sr, "run", lambda argv, **_k: ran.append(argv) or "")
-    monkeypatch.setattr(sr, "run_step", lambda step, *_a: steps.append(step.wait_class))
+    monkeypatch.setattr(sr, "run_step", lambda step, *_a: steps.append(step.wait_class or step.argv[0]))
+    monkeypatch.setattr(sr, "read_procs", lambda: {1: proc(1, 0, ["nm-applet"])})
     assert sr.main(["restore", "--closed"]) == 0
-    assert steps == ["b"] and ran[-1][-2:] == ["workspace", "4"]
+    assert steps == ["b", "flameshot"] and ran[-1][-2:] == ["workspace", "4"]
     assert (state / "closed.restored.json").exists() and not (state / "closed.json").exists()
 
 
@@ -218,6 +220,46 @@ def test_windows_of_one_process_go_back_to_their_own_workspaces(monkeypatch) -> 
     monkeypatch.setattr(sr, "run", lambda argv, **_k: ran.append(argv[-1]))
     sr.move_by_title([{"title": "Inbox", "workspace": "2"}, {"title": "Docs", "workspace": "3"}], "h", "s")
     assert ran == ["[id=5] move to workspace 2", "[id=6] move to workspace 3"]
+
+
+TREE = """
+xwininfo: Window id: 0x79b (the root window) (has no name)
+
+  Root window id: 0x79b (the root window) (has no name)
+  Parent window id: 0x0 (none)
+     3 children:
+     0x600072 (has no name): ("i3-frame" "i3-frame")  3840x22+0+2138  +0+2138
+        2 children:
+        0xc0000a "i3bar for output DP-1": ("bar-0" "i3bar")  3840x22+0+0  +0+2138
+        0xc00006 "i3bar for output HDMI-1": ("bar-0" "i3bar")  2560x22+0+0  +3840+1418
+           2 children:
+           0x3800007 "vesktop": ("vesktop" "Vesktop")  18x18+2540+2  +6380+1420
+              1 child:
+              0x3800008 (has no name): ()  1x1+-1+-1  +6379+1419
+           0x3200008 "flameshot": ("flameshot" "flameshot")  18x18+2480+2  +6320+1420
+     0x111111 "other": ("other" "Other")  10x10+0+0  +0+0
+        1 child:
+        0x111112 (has no name): ()  10x10+0+0  +0+0
+"""
+
+
+def test_the_tray_icons_are_found(monkeypatch) -> None:
+    pid = {str(0x3800007): "4", str(0x3200008): "5"}
+    monkeypatch.setattr(io, "run", lambda argv, **_k: TREE if argv[0] == "xwininfo"
+                        else f"_NET_WM_PID(CARDINAL) = {pid[argv[2]]}")
+    assert io.tray_pids({}) == [4, 5]
+
+
+def test_an_app_in_the_tray_comes_back_to_the_tray() -> None:
+    procs = {4: proc(4, 1, ["/opt/vesktop/vesktop"]), 5: proc(5, 1, ["flameshot"]), 6: proc(6, 1, ["win"])}
+    wins = [core.I3Window(xid=1, wm_class="Win", title="w", workspace="1", pid=6)]
+    snap = core.build_snapshot(wins, {}, procs, {}, now=0, i3_pid=1, tray=[4, 5, 6])
+    assert [(w["kind"], w["cmdline"]) for w in snap["windows"]] == [
+        ("app", ["win"]), ("tray", ["/opt/vesktop/vesktop"]), ("tray", ["flameshot"])]
+    steps = plan.restore_plan(snap, now=1, shell="zsh")
+    assert [s.argv for s in steps] == [["win"], ["/opt/vesktop/vesktop", "--start-minimized"], ["flameshot"]]
+    # Its window is open at the next close: it must not start in the tray then.
+    assert plan.tray_cmdline(steps[1].argv, window=True) == ["/opt/vesktop/vesktop"]
 
 
 def test_core_and_script_agree_on_the_file() -> None:

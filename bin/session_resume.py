@@ -11,6 +11,7 @@ login:
   (`claude --resume`), and a session that was busy is told to continue.
 - Other app windows (a browser): their command line again, once per
   process. Windows of user services are skipped (their units restart them).
+- Apps with only an icon in the tray, unless the login started them itself.
 - The pacman-yay-gui window: reopened through its launcher (its backend is
   a user unit and lives through the restart).
 
@@ -70,7 +71,7 @@ from _session_resume_core import (
     norm_title,
     save,
 )
-from _session_resume_io import boot_time, i3_tree, live_i3, read_sessions, run, take_snapshot, tmux_alive, x_env
+from _session_resume_io import boot_time, i3_tree, live_i3, read_procs, read_sessions, run, take_snapshot, tmux_alive, x_env
 from _session_resume_plan import Step, merge_busy, own_scope, restore_plan, without_dead_tmux
 from _session_resume_unwarned import check_unwarned
 
@@ -153,6 +154,10 @@ def restore(log: Callable[[str], None], path: Path = SNAPSHOT) -> int:
     env = x_env(i3[1])
     there = {w.wm_class for w in i3_windows(i3_tree(i3[0]) or {}, lambda _x: None)}
     for step in plan:
+        if step.kind == "tray" and any(p.cmdline in (step.payload["was"], step.argv)
+                                       for p in read_procs().values()):
+            log(f"{step.argv[0]} runs already (autostart)")
+            continue
         if step.kind == "app" and step.wait_class in there:
             log(f"{step.wait_class} is open already (autostart)")
             continue

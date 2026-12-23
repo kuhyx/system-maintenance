@@ -152,6 +152,24 @@ def window_pid(xid: int, env: dict) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def tray_pids(env: dict) -> list[int]:
+    """Processes with an icon in i3bar's tray, left to right as xwininfo has them."""
+    ids, bar = [], -1  # how deep the i3bar window stands that we are in
+    for line in (run(["xwininfo", "-root", "-tree"], env=env) or "").splitlines():
+        m = re.match(r"( +)(0x[0-9a-f]+) (.*)", line)
+        if not m:
+            continue
+        depth = len(m.group(1))
+        if ' "i3bar")' in m.group(3):
+            bar = depth
+        elif depth <= bar:
+            bar = -1
+        elif depth == bar + 3:  # a child is 3 deeper; deeper ones are parts of an icon
+            ids.append(int(m.group(2), 16))
+    pids = [window_pid(xid, env) for xid in ids]
+    return [p for p in dict.fromkeys(pids) if p]
+
+
 def terminator_terms() -> dict[str, dict]:
     names = run(["busctl", "--user", "list", "--no-legend", "--no-pager"]) or ""
     out: dict[str, dict] = {}
@@ -186,7 +204,8 @@ def take_snapshot() -> dict | None:
     wins = i3_windows(tree, lambda xid: window_pid(xid, env))
     procs = read_procs()
     return build_snapshot(wins, terminator_terms(), procs, read_sessions(), now=time.time(),
-                          i3_pid=i3[1], clients=tmux_clients(procs), focused=focused_workspace(i3[0]))
+                          i3_pid=i3[1], clients=tmux_clients(procs), focused=focused_workspace(i3[0]),
+                          tray=tray_pids(env))
 
 
 def boot_time() -> float:
