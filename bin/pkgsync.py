@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # bin/ is on sys.path when this runs as a script, as for the other tools here.
+from _pkgsync_install import Run, install_batch, locked, unprovided
 from _pkgsync_read import (
     Specs,
     lines,
@@ -50,8 +51,6 @@ LISTS = REPO / "packages"
 HOME = Path.home()
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "pkgsync"
 UV_TOOLS = HOME / ".local/share/uv/tools"
-
-Run = Callable[[list[str]], tuple[int, str]]
 
 
 def run(cmd: list[str]) -> tuple[int, str]:
@@ -209,11 +208,9 @@ def plan(local: Specs, listed: Specs, last: dict[str, list[str]] | None) -> Plan
 
 
 def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> None:
-    def each(names: list[str], command: Callable[[str], list[str]], verb: str) -> None:
-        for name in names:
-            code, out = runner(command(name))
-            report.append(f"{manager.name}: {verb} {name}: " + ("ok" if code == 0 else "FAILED " + out.strip()[-300:]))
-
+    waiting = f"{len(p.install)} to install and {len(p.remove)} to remove wait"
+    if manager.batch and (p.install or p.remove) and locked(manager.name, waiting, report):
+        return
     if manager.batch and p.install:
         names = sorted(p.install)
         if manager.name == "pacman":
@@ -222,15 +219,13 @@ def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> None:
             if deps and runner([*SUDO_PACMAN, "-D", "--asexplicit", *deps])[0] == 0:
                 report.append(f"pacman: marked explicit: {' '.join(deps)}")
                 names = [n for n in names if n not in installed]
-        if names:
-            first = manager.install(names[0], "")
-            code, _ = runner([*first[:-1], *names])
-            if code == 0:
-                report.append(f"{manager.name}: installed {' '.join(names)}")
-            else:  # one bad name fails the transaction: retry one by one
-                each(names, lambda n: manager.install(n, ""), "install")
+        # One transaction for many names; _pkgsync_install says what it does when that fails.
+        names = unprovided(manager.name, names, runner, report)
+        install_batch(manager.name, lambda group: [*manager.install(group[0], "")[:-1], *group], names, runner, report)
     else:
-        each(sorted(p.install), lambda n: manager.install(n, p.install[n]), "install")
+        for name in sorted(p.install):
+            code, out = runner(manager.install(name, p.install[name]))
+            report.append(f"{manager.name}: install {name}: " + ("ok" if code == 0 else "FAILED " + out.strip()[-300:]))
     for name in p.remove:
         code, out = runner(manager.remove(name))
         if code != 0 and manager.batch:  # another package needs it: keep it, as a dependency

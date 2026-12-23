@@ -94,9 +94,22 @@ pin_set() {
 
 stage_packages() {
     local name version
+    declare -F lock_stale >/dev/null || part run_all_pacman
+    step "no pacman lock left from before this boot" '! lock_stale' 'as_root rm -f -- "$PACMAN_LOCK"'
     # The list holds 32-bit packages (Steam, Wine): they live in multilib.
     step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
         'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'
+    # Before any install: after weeks off, the package lists on the PC name
+    # files the mirrors no longer have (207 of 455 on the Yoga), and new
+    # lists without an upgrade leave a new package on old libraries.
+    UPGRADE_BROKE=0
+    step "packages upgraded in the last day" upgraded_ok upgrade_all
+    ((REBOOT)) || [[ -d "/lib/modules/$(uname -r)" ]] ||
+        need_reboot "the new kernel (the upgrade replaced the running one)"
+    if ((UPGRADE_BROKE)); then
+        say "  skip     the held packages and the package sync (they wait for the upgrade)"
+        return 0
+    fi
     # Before the package sync: it installs only what is not there, so a held
     # package stays at its version.
     while read -r name version _ <&3; do

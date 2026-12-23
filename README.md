@@ -139,6 +139,10 @@ It finds what came on or off this PC since the last run.
 It writes that to the lists, then it runs `git commit` and `git push`.
 Its `git pull` gets the news from the other PCs too.
 It adds each package on the list that this PC lacks.
+It asks `pacman` for all of them in one go.
+When that fails, it asks for each half, down to the one name that fails.
+It leaves out a name that a package on this PC provides.
+It starts nothing while the lock file of `pacman` is there.
 It drops a package here when some other PC took it off the list.
 If some other package needs it, `pacman -D --asdeps` keeps it.
 The first run on a PC adds packages but drops none.
@@ -185,7 +189,10 @@ It works in these stages, in this order.
   It adds the same path for each job that `systemd` runs for the user.
   A PC with less than 12 `GB` of RAM also gets `systemd-oomd`.
   That ends the one app that eats the RAM before the whole PC stalls.
-- `packages` turns on `multilib` and runs `pkgsync`.
+- `packages` turns on `multilib`, upgrades the packages and runs `pkgsync`.
+  First it removes a `pacman` lock file that is older than this boot.
+  The upgrade runs when the last one is more than a day old.
+  When the upgrade fails, the stage installs nothing.
   The `setup/pins.conf` file lists the packages that must keep one version.
   The script gets that version from `archive.archlinux.org`.
   Then it tells `pacman` to hold the package.

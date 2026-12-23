@@ -8,7 +8,7 @@ out=build/site
 rm -rf "$out"
 mkdir -p "$out/py" "$out/units"
 cp site/index.html site/style.css site/app.js "$out/"
-cp site/web_api.py bin/pkgsync.py bin/_pkgsync_read.py \
+cp site/web_api.py bin/pkgsync.py bin/_pkgsync_{read,install}.py \
   bin/_home_tidy_{manifest,scan,freshness,check,sweep}.py "$out/py/"
 cp systemd/{home-tidy,pkgsync,auto-system-update}.{service,timer} \
   bin/auto-system-update.sh "$out/units/"

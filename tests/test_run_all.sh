@@ -126,6 +126,69 @@ pin_set godot 4.7.2-1 || fail "nothing to do must pass"
 grep -qx 'IgnorePkg = godot xorg-server' "$PACMAN_CONF" || fail "a held package is not named twice"
 unset -f pacman
 
+# --- pacman is ready before the packages stage installs ---------------------
+part run_all_pacman
+PACMAN_LOCK="$TMP_DIR/db.lck"
+lock_stale && fail "no lock file is no stale lock"
+touch -d 2020-01-01 "$PACMAN_LOCK"
+lock_stale || fail "a lock file from before this boot is stale"
+touch "$PACMAN_LOCK"
+lock_stale && fail "a lock file made in this boot may belong to a running pacman"
+grep -q "step \"no pacman lock left from before this boot\" '! lock_stale' 'as_root rm -f -- \"\$PACMAN_LOCK\"'" \
+	"$SCRIPT_DIR/../setup/run_all_stages.sh" || fail "the packages stage removes only a stale lock"
+PACMAN_LOG="$TMP_DIR/pacman.log"
+PENDING=("godot 4.7.2-1 -> 4.8-1 [ignored]")
+# shellcheck disable=SC2329  # upgraded_ok and upgrade_all call it
+pacman() {
+	echo "pacman $*" >>"$TMP_DIR/pacman.calls"
+	[[ "$1" != -Qu ]] || printf '%s\n' "${PENDING[@]}"
+}
+upgraded_ok && fail "no pacman.log is no upgrade"
+printf '[%s] [PACMAN] starting full system upgrade\n' "$(date -d '3 days ago' +%FT%T%z)" >"$PACMAN_LOG"
+upgraded_ok && fail "an upgrade of 3 days ago is not of the last day"
+printf '[%s] [PACMAN] starting full system upgrade\n' "$(date -d '1 hour ago' +%FT%T%z)" >>"$PACMAN_LOG"
+upgraded_ok || fail "upgraded an hour ago and only a held package waits"
+PENDING+=("vim 9.1-1 -> 9.2-1")
+upgraded_ok && fail "a package waits for its upgrade"
+# The hold of a package is set after the upgrade: pacman.conf does not name
+# it yet, so pacman does not say [ignored].
+PENDING=("godot 4.7.2-1 -> 4.8-1" "xorg-server 21.1-1 -> 21.2-1")
+upgraded_ok && fail "xorg-server is not held and waits"
+# The functions made in the ( ) below are called by the code under test.
+# shellcheck disable=SC2329
+(
+	setup_file() { printf '# a comment\ngodot 4.7.2-1\n\nxorg-server 21.1-1\n'; }
+	upgraded_ok || fail "a package of pins.conf that waits is no upgrade left to do"
+	: >"$TMP_DIR/pacman.calls"
+	upgrade_all && ((UPGRADE_BROKE == 0))
+) || fail "upgrade_all"
+[[ "$(<"$TMP_DIR/pacman.calls")" == $'pacman -Sy --needed --noconfirm archlinux-keyring\npacman -Su --noconfirm --ignore godot,xorg-server' ]] ||
+	fail "the keyring first, then all but the held packages: $(<"$TMP_DIR/pacman.calls")"
+# A failed upgrade: no install on top of it (new package lists, old packages).
+# shellcheck disable=SC2329
+(
+	pacman() { [[ "$1" != -Su ]]; }
+	upgrade_all && fail "a failed pacman -Su is a failed upgrade"
+	((UPGRADE_BROKE == 1))
+) || fail "upgrade_all must say that it broke"
+unset -f pacman
+# shellcheck disable=SC2329
+stage_out() (
+	DRY=1 UPGRADE_BROKE=1
+	step() {
+		echo "step $1"
+		[[ "$1" != "packages upgraded"* ]] || ((!BROKE)) || UPGRADE_BROKE=1
+	}
+	stage_packages
+)
+out="$(BROKE=1 stage_out)"
+[[ "$out" == *"step packages upgraded"*"skip     the held packages and the package sync"* ]] || fail "no skip after a failed upgrade: $out"
+[[ "$out" != *"held at"* && "$out" != *"first package sync"* && "$out" != *"pkgsync timer"* ]] ||
+	fail "after a failed upgrade the stage must install nothing: $out"
+out="$(BROKE=0 stage_out)"
+[[ "$out" == *"step godot held at 4.7.2-1"*"first package sync"*"step pkgsync timer" && "$out" != *"skip  "* ]] ||
+	fail "after an upgrade the stage goes on (and a failure of the last run is forgotten): $out"
+
 # --- ~/.local/bin on the PATH -----------------------------------------------
 PROFILE_D="$TMP_DIR/profile.d"
 mkdir -p "$PROFILE_D"

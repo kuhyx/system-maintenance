@@ -7,6 +7,7 @@ import json
 import threading
 from pathlib import Path
 
+import _pkgsync_install
 import pkgsync
 import pytest
 from pkgsync import Plan, plan
@@ -81,34 +82,153 @@ def test_lists_round_trip_and_host_only(tmp_path: Path) -> None:
 
 
 class Fake:
-    def __init__(self, fail: set[str] = frozenset(), out: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        fail: set[str] = frozenset(),
+        out: dict[str, str] | None = None,
+        said: dict[str, tuple[int, str]] | None = None,
+    ) -> None:
         self.ran: list[str] = []
-        self.fail, self.out = fail, out or {}
+        self.fail, self.out, self.said = fail, out or {}, said or {}
 
     def __call__(self, cmd: list[str]) -> tuple[int, str]:
         line = " ".join(cmd)
         self.ran.append(line)
+        if line in self.said:
+            return self.said[line]
         return (1, "error: " + line) if line in self.fail else (0, self.out.get(line, ""))
 
 
 PACMAN = pkgsync.MANAGERS[0]
 
 
-def test_pacman_batch_then_one_by_one_and_dependency_marking() -> None:
-    fake = Fake(
-        fail={"sudo -n pacman -S --needed --noconfirm a bad", "sudo -n pacman -S --needed --noconfirm bad"},
-        out={"pacman -Qq": "dep\n"},
-    )
+S = "sudo -n pacman -S --needed --noconfirm "
+
+
+@pytest.fixture(autouse=True)
+def _no_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Not the real lock file: it is there each time this PC runs pacman.
+    monkeypatch.setattr(_pkgsync_install, "PACMAN_LOCK", tmp_path / "db.lck")
+
+
+def test_pacman_batch_then_halves_and_dependency_marking() -> None:
+    fake = Fake(fail={S + "a bad", S + "bad"}, out={"pacman -Qq": "dep\n"}, said={"pacman -T a bad": (127, "a\nbad\n")})
     report: list[str] = []
     pkgsync.apply(PACMAN, Plan({}, install={"a": "", "bad": "", "dep": ""}), fake, report)
     assert fake.ran == [
         "pacman -Qq",
         "sudo -n pacman -D --asexplicit dep",
-        "sudo -n pacman -S --needed --noconfirm a bad",
-        "sudo -n pacman -S --needed --noconfirm a",
-        "sudo -n pacman -S --needed --noconfirm bad",
+        "pacman -T a bad",
+        S + "a bad",
+        S + "a",
+        S + "bad",
     ]
-    assert report[0] == "pacman: marked explicit: dep" and "FAILED" in report[-1]
+    assert report[0] == "pacman: marked explicit: dep" and report[1] == "pacman: installed a"
+    assert report[2].startswith("pacman: install bad: FAILED") and len(report) == 3
+
+
+class Refuses(Fake):
+    """pacman that refuses each transaction with one of `bad` in it (a blocked name, a conflict)."""
+
+    def __init__(self, bad: set[str]) -> None:
+        super().__init__()
+        self.bad = bad
+
+    def __call__(self, cmd: list[str]) -> tuple[int, str]:
+        if cmd[:2] == ["pacman", "-T"]:
+            return 127, "\n".join(cmd[2:])
+        self.ran.append(" ".join(cmd))
+        hit = sorted(self.bad.intersection(cmd))
+        return (1, f"error: {hit[0]} is refused") if hit else (0, "")
+
+
+def test_one_refused_name_in_256_costs_nine_failed_transactions() -> None:
+    # Name by name it was 256 transactions (3 s each on the Yoga) after the first.
+    fake, report = Refuses({"p100"}), []
+    pkgsync.apply(PACMAN, Plan({}, install={f"p{i:03}": "" for i in range(256)}), fake, report)
+    tried = [r for r in fake.ran if r.startswith(S)]
+    assert len(tried) == 17 and sum("p100" in r.split() for r in tried) == 9
+    assert [r for r in report if "FAILED" in r] == ["pacman: install p100: FAILED error: p100 is refused"]
+    done = " ".join(r.removeprefix("pacman: installed ") for r in report if "FAILED" not in r).split()
+    assert sorted(done) == [f"p{i:03}" for i in range(256) if i != 100]
+
+
+def test_when_each_transaction_fails_the_halving_stops() -> None:
+    # No network, old package lists: halves of 236 names are 471 failed transactions.
+    names = [f"p{i:03}" for i in range(236)]
+    fake, report = Refuses(set(names)), []
+    pkgsync.apply(PACMAN, Plan({}, install=dict.fromkeys(names, "")), fake, report)
+    assert len(fake.ran) == 1 + _pkgsync_install.GIVE_UP == 25  # 1: pacman -Qq
+    alone = [r for r in report if r.startswith("pacman: install ")]
+    why = "24 transactions failed and none worked, so the cause is not one name"
+    assert report[-1] == f"pacman: FAILED {why}: {236 - len(alone)} to install wait for the next sync"
+    assert alone[0] == "pacman: install p000: FAILED error: p000 is refused" and len(report) == len(alone) + 1
+
+
+def test_refused_names_at_the_start_of_the_list_do_not_stop_the_rest() -> None:
+    # 12 failed transactions before the first that works: the limit is for none that works.
+    names = [f"p{i:03}" for i in range(320)]
+    fake, report = Refuses(set(names[:3])), []
+    pkgsync.apply(PACMAN, Plan({}, install=dict.fromkeys(names, "")), fake, report)
+    assert [r.split()[2] for r in report if "FAILED" in r] == ["p000:", "p001:", "p002:"]
+    done = " ".join(r.removeprefix("pacman: installed ") for r in report if "FAILED" not in r).split()
+    assert sorted(done) == names[3:]
+
+
+def test_names_the_repos_lack_are_dropped_and_the_rest_is_one_transaction() -> None:
+    lacks = "error: target not found: gone1\nerror: target not found: gone2\n"
+    fake = Fake(said={"pacman -T a gone1 gone2 z": (127, "a\ngone1\ngone2\nz\n"), S + "a gone1 gone2 z": (1, lacks)})
+    report: list[str] = []
+    pkgsync.apply(PACMAN, Plan({}, install=dict.fromkeys(["a", "gone1", "gone2", "z"], "")), fake, report)
+    assert fake.ran[-2:] == [S + "a gone1 gone2 z", S + "a z"]
+    assert report == [
+        "pacman: install gone1: FAILED not in the package repos",
+        "pacman: install gone2: FAILED not in the package repos",
+        "pacman: installed a z",
+    ]
+
+
+def test_a_name_a_package_here_provides_is_left_out() -> None:
+    # The Yoga has pacman-git: a transaction that asks for pacman fails as a whole.
+    fake = Fake(said={"pacman -T pacman vim": (127, "vim\n")})
+    report: list[str] = []
+    pkgsync.apply(PACMAN, Plan({}, install={"pacman": "", "vim": ""}), fake, report)
+    assert fake.ran[-1] == S + "vim"
+    assert report == ["pacman: provided by a package here, left as it is: pacman", "pacman: installed vim"]
+    fake = Fake()  # pacman -T ends with 0: nothing is lacking, so no transaction
+    pkgsync.apply(PACMAN, Plan({}, install={"pacman": ""}), fake, [])
+    assert fake.ran == ["pacman -Qq", "pacman -T pacman"]
+    fake = Fake(said={"pacman -T vim": (1, "error: no answer")})  # no answer: ask for them all
+    pkgsync.apply(PACMAN, Plan({}, install={"vim": ""}), fake, [])
+    assert fake.ran[-1] == S + "vim"
+
+
+def test_a_locked_database_starts_no_transaction() -> None:
+    # The Yoga, 2026-12-23: a lock from 5 November failed each of 320 installs.
+    _pkgsync_install.PACMAN_LOCK.touch()
+    fake = Fake()
+    report: list[str] = []
+    pkgsync.apply(PACMAN, Plan({}, install={"a": "", "b": ""}, remove=["c"]), fake, report)
+    assert fake.ran == [] and len(report) == 1
+    assert report[0].startswith("pacman: FAILED the package database is locked")
+    assert report[0].endswith(": 2 to install and 1 to remove wait for the next sync")
+    uv = next(m for m in pkgsync.MANAGERS if m.name == "uv-tool")  # not pacman's: it goes on
+    pkgsync.apply(uv, Plan({}, install={"ruff": ""}), fake, report)
+    assert fake.ran == ["uv tool install ruff"]
+
+
+def test_a_lock_that_appears_midway_stops_the_halving() -> None:
+    class Locks(Fake):
+        def __call__(self, cmd: list[str]) -> tuple[int, str]:
+            if cmd[0] == "sudo":
+                _pkgsync_install.PACMAN_LOCK.touch()
+            return super().__call__(cmd)
+
+    fake = Locks(fail={S + "a b"}, said={"pacman -T a b": (127, "a\nb\n")})
+    report: list[str] = []
+    pkgsync.apply(PACMAN, Plan({}, install={"a": "", "b": ""}), fake, report)
+    assert [r for r in fake.ran if r.startswith(S)] == [S + "a b"]
+    assert report[-1].endswith(": 2 to install wait for the next sync") and len(report) == 1
 
 
 def test_removal_needed_by_another_package_becomes_a_dependency() -> None:

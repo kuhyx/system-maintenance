@@ -5,6 +5,9 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
+import shutil
+import subprocess
 import sys
 import time
 import tomllib
@@ -117,3 +120,18 @@ def test_call_speaks_json() -> None:
 def test_unreadable_pipx_output_is_refused() -> None:
     with pytest.raises(ValueError, match="pipx list --json"):
         web_api.packages("pipx", "httpie 3.2", "httpie\n", "", None)
+
+
+def test_the_built_page_holds_each_file_its_python_imports(tmp_path: Path) -> None:
+    # pkgsync.py got a new file to import (_pkgsync_install): the page must get it too.
+    for part in ("bin", "site", "scripts", "systemd"):
+        shutil.copytree(REPO / part, tmp_path / part, ignore=shutil.ignore_patterns("__pycache__"))
+    subprocess.run(["bash", str(tmp_path / "scripts/build_site_app.sh")], check=True)
+    built = tmp_path / "build/site/py"
+    listed = re.search(r"PY_FILES = \[(.*?)\]", (REPO / "site/app.js").read_text(encoding="utf-8"), re.DOTALL)
+    assert listed, "site/app.js names the Python files it loads"
+    assert set(re.findall(r"'(\w+)'", listed[1])) == {p.stem for p in built.glob("*.py")}
+    # As in the browser: only the standard library and the built folder.
+    load = "import sys; sys.path.insert(0, sys.argv[1]); import web_api"
+    done = subprocess.run([sys.executable, "-I", "-S", "-c", load, str(built)], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr[-400:]

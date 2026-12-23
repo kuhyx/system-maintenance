@@ -1,8 +1,8 @@
 'use strict';
 // The page: keeps what was typed in localStorage and asks web_api.py for plans.
 const $ = (id) => document.getElementById(id);
-const PY_FILES = ['web_api', 'pkgsync', '_pkgsync_read', '_home_tidy_manifest', '_home_tidy_scan',
-  '_home_tidy_freshness', '_home_tidy_check', '_home_tidy_sweep'];
+const PY_FILES = ['web_api', 'pkgsync', '_pkgsync_read', '_pkgsync_install', '_home_tidy_manifest',
+  '_home_tidy_scan', '_home_tidy_freshness', '_home_tidy_check', '_home_tidy_sweep'];
 const UNITS = ['home-tidy', 'pkgsync', 'auto-system-update'].flatMap((n) => [`${n}.service`, `${n}.timer`])
   .concat('auto-system-update.sh');
 const DEFAULTS = {
