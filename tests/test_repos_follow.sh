@@ -25,7 +25,9 @@ fail() {
 }
 
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TOLD"\n' >"$TMP_DIR/stub/notify-send"
-chmod +x "$TMP_DIR/stub/notify-send"
+sed 's/>>"$TOLD"/>>"$TOLD.bar"/' "$TMP_DIR/stub/notify-send" >"$TMP_DIR/stub/systemd-run"
+printf '#!/bin/bash\n' >"$TMP_DIR/stub/systemctl"
+chmod +x "$TMP_DIR"/stub/*
 export PATH="$TMP_DIR/stub:$PATH"
 
 push() { # push <repo> <file> <text>: a commit on "GitHub"
@@ -44,6 +46,7 @@ new_repo() { # new_repo <repo>: on GitHub and, installed, on this PC
 follow() {
 	: >"$RAN"
 	: >"$TOLD"
+	: >"$TOLD.bar"
 	OUT="$(bash "$SELF/bin/repos-follow.sh" </dev/null 2>&1)" || fail "repos-follow failed"
 }
 head_of() { git -C "$1" rev-parse HEAD; }
@@ -98,6 +101,16 @@ grep -q 'install root' "$TOLD" || fail "the message must name the repo"
 grep -q "run_all.sh install" "$TOLD" || fail "the message must say what to type"
 follow
 [[ ! -s "$TOLD" && ! -s "$RAN" ]] || fail "one message for a change, not one each hour"
+
+# The message is seen with no notification service too: a bar, and only then.
+[[ ! -s "$TOLD.bar" ]] || fail "a shown message needs no bar"
+mv "$TMP_DIR/stub/notify-send" "$TMP_DIR/notify-send"
+printf '#!/bin/bash\nexit 1\n' >"$TMP_DIR/stub/notify-send"
+chmod +x "$TMP_DIR/stub/notify-send"
+push root requirements.txt 'a==3'
+follow
+grep -q 'i3-nagbar .*install root.*run_all.sh install' "$TOLD.bar" || fail "no notification service: a bar must say it"
+mv "$TMP_DIR/notify-send" "$TMP_DIR/stub/notify-send"
 
 # An installer that asks waits for its owner until the answers are there.
 push asks requirements.txt 'a==2'

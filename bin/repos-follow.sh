@@ -56,6 +56,19 @@ install_news() {
     git -C "$dir" rev-parse HEAD >"$FOLLOWED/$name"
 }
 
+# show_waiting <text>: a message that stays. The main PC has no notification
+# service on purpose, and a list that all PCs share can take it off this one:
+# then a bar at the edge of the screen says it. It takes no focus, and its
+# button opens a terminal. A unit of its own keeps it after this script ends.
+show_waiting() {
+    local run="bash $SELF_REPO/run_all.sh install"
+    notify-send -t 0 "Updates wait for you" "$1"$'\n'"In a terminal: $run" 2>/dev/null && return 0
+    systemctl --user stop repos-follow-bar.service 2>/dev/null
+    systemd-run --user --collect --quiet --unit=repos-follow-bar i3-nagbar -t warning \
+        -m "Updates wait for you: ${1:0:160}" -b "Run them" "$run; read -rp 'Enter closes this.'" ||
+        say "no way to show this on the screen"
+}
+
 follow() {
     local dir wait
     local -a dirs=()
@@ -75,8 +88,7 @@ follow() {
     ((N_FAILED + ${#TURNS[@]})) || return 0
     wait="$(printf '%s\n' "${FAILED[@]}" "${TURNS[@]}" | sed '/^$/d')"
     say "$wait"
-    notify-send -t 0 "Updates wait for your password" \
-        "$wait"$'\n'"In a terminal: bash $SELF_REPO/run_all.sh install" 2>/dev/null || true
+    show_waiting "${wait//$'\n'/; }"
 }
 
 if ! (return 0 2>/dev/null); then follow; fi
