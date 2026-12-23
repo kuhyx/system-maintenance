@@ -122,6 +122,7 @@ stage_packages() {
         step "$name held at $version" "pin_ok '$name' '$version'" "pin_set '$name' '$version'"
     done 3< <(setup_file pins.conf 2>/dev/null)
     step "yay fetches one AUR repo at a time" yay_serial_ok yay_serial_set
+    step "makepkg packs at zstd's own level" makepkg_zstd_ok makepkg_zstd_set
     if ((DRY)) && [[ ! -r "$SELF_REPO/bin/pkgsync.py" ]]; then
         N_MISSING=$((N_MISSING + 1)); say "  missing  first package sync (its package lists come with the repos)"
     elif ((DRY)); then

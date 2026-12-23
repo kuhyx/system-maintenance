@@ -168,3 +168,42 @@ with open(path + ".new", "w") as f:
     f.write("\n")
 os.replace(path + ".new", path)' "$YAY_CONF"
 }
+
+MAKEPKG_CONF="${RUN_ALL_MAKEPKG_CONF:-/etc/makepkg.conf}"
+
+# makepkg_zstd_words: the zstd command that makepkg packs a built package
+# with, one word a line. The files are read in makepkg's own order: the main
+# file, its .d folder, then the owner's file (for /etc/makepkg.conf only).
+makepkg_zstd_words() (
+    set +eu # a line of such a file may read a variable that is not set
+    shopt -s nullglob
+    own="${XDG_CONFIG_HOME:-$HOME/.config}/pacman/makepkg.conf"
+    [[ -r "$own" ]] || own="$HOME/.makepkg.conf"
+    [[ "$MAKEPKG_CONF" == /etc/makepkg.conf ]] || own=
+    for f in "$MAKEPKG_CONF" "$MAKEPKG_CONF.d"/*.conf $own; do
+        # shellcheck disable=SC1090
+        [[ ! -r "$f" ]] || source "$f"
+    done 2>/dev/null
+    ((${#COMPRESSZST[@]} == 0)) || printf '%s\n' "${COMPRESSZST[@]}"
+)
+
+# makepkg_zstd_ok: no --ultra and no level of 10 or more. The makepkg.conf of
+# an install from before 2023 has `--ultra -20`: on the EliteBook, 2026-12-23,
+# the build of activitywatch-bin took 147 s and zstd ran for over 105 s of it,
+# for a file that pacman reads once. A PC with no such line is fine as it is.
+makepkg_zstd_ok() {
+    local word
+    while read -r word; do
+        [[ "$word" != --ultra && ! "$word" =~ ^-[1-9][0-9]$ ]] || return 1
+    done < <(makepkg_zstd_words)
+}
+
+# makepkg_zstd_set: the line of a new install, in a file of the .d folder
+# (makepkg reads it since pacman 6.1), so makepkg.conf stays the package's.
+makepkg_zstd_set() {
+    as_root install -d "$MAKEPKG_CONF.d" || return 1
+    printf '%s\n' '# From run_all.sh of system-maintenance: zstd at its own level, as in the' \
+        '# makepkg.conf of a new install. The level 20 of the old file took minutes.' \
+        'COMPRESSZST=(zstd -c -T0 -)' |
+        as_root tee "$MAKEPKG_CONF.d/90-zstd-level.conf" >/dev/null
+}
