@@ -82,7 +82,6 @@ ethtool
 evince
 ex-vi-compat
 expac
-extra-cmake-modules
 f3d
 fbida
 fd
@@ -306,14 +305,12 @@ python-colorlog
 python-dbus-next
 python-defcon
 python-defusedxml
-python-docutils
 python-fontmath
 python-fontpens
 python-fsspec
 python-markdown
 python-markdown-it-py
 python-mccabe
-python-mcp
 python-mdurl
 python-numpy
 python-parse
@@ -328,7 +325,6 @@ python-pytest-timeout
 python-pyvips
 python-rich
 python-secretstorage
-python-sphinx
 python-stevedore
 python-systemd
 python-tomli
@@ -356,12 +352,10 @@ rhash
 ripgrep-all
 rsync
 rtkit
-rust-bindgen
 rustscan
 rustup
 samba
 sane
-scdoc
 scons
 scrcpy
 scrot
@@ -393,8 +387,6 @@ tcl
 tcpdump
 terminator
 tesseract-data-pol
-texlive-basic
-texlive-latexextra
 the_silver_searcher
 thunar
 thunar-volman
@@ -418,7 +410,6 @@ vim
 virtiofsd
 vkmark
 vtk
-vulkan-headers
 vulkan-mesa-implicit-layers
 vulkan-mesa-layers
 vulkan-validation-layers
