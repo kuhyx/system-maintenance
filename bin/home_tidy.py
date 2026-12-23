@@ -6,6 +6,7 @@
     home_tidy.py undo [last|all|<ts-prefix>]   # sweeps only, never the migration
     home_tidy.py migrate --plan        # read-only: moves, diffs, sudo block
     home_tidy.py migrate --apply --yes # resumable; journaled; commits via finish_auto
+    home_tidy.py layout [--check]      # a new PC: the env block of ~/.zshenv, the XDG folders
 
 Manifest: home-tidy.toml next to this repo's root (override with --manifest), plus
 the files its top-level `include` names (home-tidy-map.toml: the map and aliases).
@@ -23,6 +24,8 @@ from _credit import credit_epilog
 from _home_tidy_apply import Context, apply_plan, read_journal
 from _home_tidy_check import format_report, run_check, write_report
 from _home_tidy_code_paths import rule_code_home_paths
+from _home_tidy_layout import apply as layout_apply
+from _home_tidy_layout import missing as layout_missing
 from _home_tidy_manifest import load_manifest
 from _home_tidy_migrate import build_plan
 from _home_tidy_report import render_plan
@@ -59,6 +62,8 @@ def _build_parser() -> argparse.ArgumentParser:
     group.add_argument("--apply", action="store_true", help="execute the plan")
     p_mig.add_argument("--yes", action="store_true", help="required with --apply")
     p_mig.add_argument("--dry-run", action="store_true", help="with --apply: log commands, run nothing")
+    p_lay = sub.add_parser("layout", help="write the env block and the XDG folders where they are missing")
+    p_lay.add_argument("--check", action="store_true", help="exit 1 when something is missing, write nothing")
     return parser
 
 
@@ -68,6 +73,14 @@ def cmd_check(manifest, state_dir: Path) -> int:
     write_report(state_dir, format_report(violations, nag=True))
     sys.stdout.write(format_report(violations) or "home-tidy: clean\n")
     return 1 if any(not v.warn for v in violations) else 0
+
+
+def cmd_layout(manifest, check: bool) -> int:
+    """What a PC needs so that no tool puts its tree in ``~``; see _home_tidy_layout."""
+    lines = layout_missing(manifest) if check else layout_apply(manifest)
+    for line in lines:
+        print(f"{'missing' if check else 'written'}: {line}")
+    return 1 if check and lines else 0
 
 
 def cmd_sweep(manifest, state_dir: Path, dry_run: bool) -> int:
@@ -135,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(manifest, state_dir)
     if args.command == "sweep":
         return cmd_sweep(manifest, state_dir, args.dry_run)
+    if args.command == "layout":
+        return cmd_layout(manifest, args.check)
     return cmd_migrate(manifest, state_dir, args)
 
 

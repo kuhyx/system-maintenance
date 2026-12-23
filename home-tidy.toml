@@ -68,8 +68,10 @@ VIDEOS = "$HOME/media/videos"
 # Exports appended to ~/.zshenv (idempotent block) because these tools
 # find their trees by convention, not by any greppable config file.
 GOPATH = "$HOME/sdk/go"
-ANDROID_HOME = "$HOME/sdk/Android/Sdk"
-ANDROID_SDK_ROOT = "$HOME/sdk/Android/Sdk"
+# The SDK that foss-audit builds (scripts/foss_android_sdk.sh), as the main
+# PC has by hand since 2026-11; the app repos fall back to the same folder.
+ANDROID_HOME = "$HOME/sdk/foss-android-sdk"
+ANDROID_SDK_ROOT = "$HOME/sdk/foss-android-sdk"
 FVM_CACHE_PATH = "$HOME/sdk/fvm"
 NLTK_DATA = "$HOME/data/nltk_data"
 

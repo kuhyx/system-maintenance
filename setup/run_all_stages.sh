@@ -229,6 +229,8 @@ stage_install() {
         # an installer that runs `npm install -g` gets ~/.local instead.
         [[ -w "$(npm config get prefix 2>/dev/null)/lib/node_modules" ]] || export npm_config_prefix="$HOME/.local"
     fi
+    declare -F home_layout >/dev/null || part run_all_home
+    home_layout
     # The units of todoImplementer start uv by this path; pacman has it in /usr/bin.
     step "uv at ~/.local/bin/uv" '[[ -x ~/.local/bin/uv ]]' \
         'mkdir -p ~/.local/bin && ln -s "$(command -v uv)" ~/.local/bin/uv'
