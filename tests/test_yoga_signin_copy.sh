@@ -37,10 +37,13 @@ setup() {
 	done
 
 	# ssh: log the arguments; the last one is the command, run it "there".
+	# env -i: the new PC gets none of this PC's environment, as with the real
+	# ssh. Without it XDG_CONFIG_HOME of this PC (GitHub's runner sets it)
+	# sent the look for gh's file to this PC's own folder.
 	cat >"$TMP/bin/ssh" <<EOF
 #!/bin/bash
 printf '%s\n' "\$*" >>"$TMP/ssh-args"
-HOME="$TMP/remote-home" PATH="$TMP/remote-bin" exec "\$BASH" -c "\${*: -1}"
+exec env -i HOME="$TMP/remote-home" PATH="$TMP/remote-bin" "\$BASH" -c "\${*: -1}"
 EOF
 	# gh on the new PC: keeps what it was given on stdin, like the real one.
 	# The token goes to hosts.yml only when asked (--insecure-storage); with
