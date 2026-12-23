@@ -54,6 +54,18 @@ TURNS=()
 declare -gA TO_CLONE=()
 # What the installers put in ~/.local/bin (claude, uv tools) must be found.
 [[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || PATH="$HOME/.local/bin:$PATH"
+# /usr/local/bin before /usr/bin: over ssh it is absent or later, and the
+# health check of an installer wants the pacman wrapper there (Yoga, 12-23).
+local_bin_first() {
+    local p=":$1:"
+    if [[ "$p" == *":/usr/bin:"* && "${p%%:/usr/bin:*}:" != *":/usr/local/bin:"* ]]; then
+        p="${p//:\/usr\/local\/bin:/:}"
+        p="${p/:\/usr\/bin:/:/usr/local/bin:/usr/bin:}"
+    fi
+    p="${p#:}"
+    printf '%s' "${p%:}"
+}
+PATH="$(local_bin_first "$PATH")"
 
 say() { printf '%s\n' "$*"; }
 failed() { N_FAILED=$((N_FAILED + 1)); FAILED+=("$1"); say "  FAILED   $1"; }
