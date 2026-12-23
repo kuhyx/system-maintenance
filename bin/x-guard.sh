@@ -63,14 +63,36 @@ dm_start() {
 
 btime() { echo "${XG_BTIME:-$(awk '/^btime/ { print $2 }' /proc/stat)}"; }
 
+# Wall-clock time (epoch) at which the display manager last started.
+dm_start_wall() {
+	if [[ -n ${XG_DM_START:-} ]]; then
+		echo $(($(btime) + XG_DM_START))
+		return
+	fi
+	local at
+	at=$(systemctl show --timestamp=unix display-manager.service -p ExecMainStartTimestamp --value)
+	at=${at#@}
+	echo "${at:-0}"
+}
+
 # The X log belongs to this display-manager start: written this boot, and
-# its first stamp (seconds since boot) is not before the start.
+# its first stamp is not before the start. The stamp is seconds since boot
+# ("[    12.100]") up to xorg-server 21 and local time ("[2026-12-23
+# 12:56:48]") from 26 on. Read as seconds, the year 2026 looked like an old
+# log: on 2026-12-23 a working X counted as failed and Mesa was rolled back.
 fresh_log() {
 	[[ -f $XLOG ]] || return 1
 	(($(stat -c %Y "$XLOG") >= $(btime))) || return 1
 	local first
-	first=$(grep -m1 -oE '^\[ *[0-9]+' "$XLOG" | tr -d '[ ') || return 1
-	((first >= $(dm_start) - 1))
+	first=$(grep -m1 -oE '^\[( *[0-9]+\.[0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8})\]' "$XLOG") || return 1
+	first=${first//[\[\]]/}
+	if [[ $first == *-* ]]; then
+		first=$(date -d "$first" +%s) || return 1
+		((first >= $(dm_start_wall) - 1))
+	else
+		first=${first// /}
+		((${first%%.*} >= $(dm_start) - 1))
+	fi
 }
 
 # Prints good or bad once this X start has an outcome (bad after WAIT s).

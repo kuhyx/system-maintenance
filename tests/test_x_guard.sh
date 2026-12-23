@@ -156,6 +156,40 @@ XG_WAIT=1 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_RUN_DIR="$TMP/w/run" XG_XLOG
 	fail "an X log older than this display-manager start is not a working X"
 [[ $(cat "$TMP/w/events") == claude ]] || fail "no fresh X -> Claude: $(cat "$TMP/w/events")"
 
+# --- xorg-server 26 stamps the log with local time, not seconds since boot
+# (2026-12-23: a working X counted as failed, and Mesa was rolled back).
+# DM_START is a day after boot, so the year read as seconds would be "old".
+dated_log() { # $1 = epoch of the stamps, $2 = the glamor line
+	local at
+	at=$(date -d "@$1" '+%F %T')
+	printf '[%s] \nX.Org X Server 1.26.1\n[%s] (II) modeset(0): %s\n' "$at" "$at" "$2" >"$TMP/w/Xorg.0.log"
+}
+run_dated() {
+	XG_WAIT=1 W="$TMP/w" XG_STATE_DIR="$TMP/w/state" XG_RUN_DIR="$TMP/w/run" XG_XLOG="$TMP/w/Xorg.0.log" \
+		XG_PACMAN="$TMP/w/pacman" XG_CACHE_DIRS="$TMP/w/cache" XG_DM_START=86400 XG_BTIME="$1" \
+		XG_POLL=0.1 XG_DM_FAILED_CMD=false XG_RESTART_CMD="echo restart >>$TMP/w/events" \
+		XG_CLAUDE_CMD="echo claude >>$TMP/w/events" bash "$TARGET" check 2>"$TMP/w/stderr"
+}
+boot=$(($(date +%s) - 90000))
+setup "$repo_stack"
+printf '%s\n' "$git_stack" >"$TMP/w/state/good.list"
+dated_log $((boot + 86400)) 'glamor X acceleration enabled on zink'
+run_dated "$boot" || fail "a working X with a dated log must exit 0: $(cat "$TMP/w/stderr")"
+[[ ! -s $TMP/w/events ]] || fail "a working X with a dated log needs no fix: $(cat "$TMP/w/events")"
+[[ -f $TMP/w/run/x-ok ]] || fail "a working X with a dated log must touch run/x-ok"
+
+setup "$repo_stack"
+printf '%s\n' "$repo_stack" | grep -v mesa-utils >"$TMP/w/state/good.list"
+dated_log $((boot + 86400)) 'glamor initialization failed'
+run_dated "$boot" && fail "a failed glamor in a dated log must exit non-zero"
+[[ $(cat "$TMP/w/events") == claude ]] || fail "failed dated log -> Claude: $(cat "$TMP/w/events")"
+
+setup "$repo_stack"
+printf '%s\n' "$repo_stack" | grep -v mesa-utils >"$TMP/w/state/good.list"
+dated_log $((boot + 80000)) 'glamor X acceleration enabled on zink'
+run_dated "$boot" && fail "a dated log older than this display-manager start is not a working X"
+[[ $(cat "$TMP/w/events") == claude ]] || fail "stale dated log -> Claude: $(cat "$TMP/w/events")"
+
 # --- A failed display manager is broken at once, whatever the log says.
 setup "$repo_stack"
 printf '%s\n' "$repo_stack" | grep -v mesa-utils >"$TMP/w/state/good.list"
