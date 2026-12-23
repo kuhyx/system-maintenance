@@ -1,0 +1,11 @@
+[Unit]
+Description=repos-follow: this PC takes what was pushed to GitHub (not the main PC)
+Documentation=file://__REPO__/bin/repos-follow.sh
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash __REPO__/bin/repos-follow.sh
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2h

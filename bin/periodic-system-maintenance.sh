@@ -83,6 +83,33 @@ execute_with_log() {
   fi
 }
 
+# The evening shutdown check that root runs each minute is a copy of a file in
+# the digital-wellbeing repo, and only its installer renewed it: a fix that was
+# pulled did nothing (EliteBook, 2026-12-23). The copy comes from the last
+# commit, so a half-done edit in the folder never runs as root. A PC without
+# the check does not get it here.
+SHUTDOWN_CHECK="/usr/local/bin/day-specific-shutdown-check.sh"
+refresh_shutdown_check() {
+  local repo="${PACMAN_WRAPPER_INSTALL%/pacman/*}" new="$SHUTDOWN_CHECK.new"
+  [[ -f $SHUTDOWN_CHECK ]] || return 0
+  if ! git -c safe.directory="$repo" -C "$repo" show \
+    HEAD:lib/payloads/day-specific-shutdown-check.sh > "$new" 2>> "$LOG_FILE" ||
+    [[ ! -s $new ]] || ! bash -n "$new" 2>> "$LOG_FILE"; then
+    rm -f "$new"
+    fail_loudly "Shutdown check: no usable copy in $repo, the old one stays"
+    return 0
+  fi
+  if cmp -s "$new" "$SHUTDOWN_CHECK"; then
+    rm -f "$new"
+    return 0
+  fi
+  if chmod 0755 "$new" && mv -f "$new" "$SHUTDOWN_CHECK"; then
+    log_message "Shutdown check renewed from $repo"
+  else
+    fail_loudly "Shutdown check: could not write $SHUTDOWN_CHECK"
+  fi
+}
+
 # One run at a time. On the 2026-12-06 07:57 boot the startup unit and the
 # timer's unit both started this at 07:57:49; the two pacman-wrapper installs
 # raced on the same files ("cp: cannot create regular file ...: File exists")
@@ -107,6 +134,8 @@ execute_with_log "$MAKEPKG_WRAPPER_INSTALL" "Makepkg Wrapper Installation"
 
 # Update hosts file
 execute_with_log "$HOSTS_INSTALL_SCRIPT" "Hosts File Update"
+
+refresh_shutdown_check
 
 if ((${#FAILURES[@]} > 0)); then
   mkdir -p "$STATE_DIR"

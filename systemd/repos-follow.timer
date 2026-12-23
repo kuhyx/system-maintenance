@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly repos-follow: the code of ~/src as it is on GitHub
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

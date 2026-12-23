@@ -190,7 +190,9 @@ install_repo() {
     if ! (cd "$dir" && eval "$check") >/dev/null 2>&1; then
         for need in ${needs//,/ }; do
             case "$need" in
-                tty)
+                tty | ask:*)
+                    # With its answers there it asks nothing.
+                    [[ "$need" == tty || ! -e "$HOME/${need#ask:}" ]] || continue
                     has_tty || { turn "$repo asks questions" "run this script in a terminal"; return 0; }
                     # The installer gets the terminal; the screen and the
                     # log both get what it prints.
@@ -261,6 +263,9 @@ stage_install() {
     while read -r dir; do
         [[ "$dir" != "$SRC"/* || -n "${seen[${dir##*/}]:-}" ]] || install_repo "${dir##*/}" - - auto
     done < <(printf '%s\n' "${!TO_CLONE[@]}" | sort)
+    # On the main PC the work is done: its folders move by hand.
+    [[ "$ROLE" == main ]] || step "repos-follow timer" \
+        'systemctl --user is-enabled repos-follow.timer' "bash '$SELF_REPO/bin/install_repos_follow.sh'"
     ((${#no_github[@]} == 0)) || say "  skip     ${#no_github[@]} folders with no GitHub repo: ${no_github[*]}"
     if ((DRY == 0)); then
         rm -rf "$TMPDIR"

@@ -226,57 +226,36 @@ These lines show the other ways to run it.
   On the USB stick it names the disks and erases none.
 - `RUN_ALL_ROLE=main` also sets up the services that are tied to one account.
   Leave it out on a second PC, so that two PCs do not answer as one.
+  A second PC also gets the `repos-follow` timer.
 - `RUN_ALL_WIPE_DISK=/dev/sda` and `RUN_ALL_PASSWORD` make the `disk` stage ask nothing.
+
+## A second PC gets each fix by itself
+
+The `repos-follow` user timer runs `bin/repos-follow.sh` each hour.
+It takes what was pushed to `GitHub` for each repo in `~/src`.
+It leaves a repo with work of its own as it is.
+When a pinned package or a unit file changed, it runs the installer of that repo too.
+The line in `setup/repos.conf` says which one.
+It never asks for a password.
+When an installer needs one, a message on the desktop names the repo.
+The hourly root job also renews the evening shutdown check from `digital-wellbeing`.
+The main PC gets no such timer, since you do the work there.
+
+- `bin/install_repos_follow.sh` sets up the timer.
+- `bin/install_repos_follow.sh --remove` takes it off.
 
 ## The main PC sets up a new PC through a door
 
 The main PC has no way into a new PC.
 So a door on the main PC lets one new PC in.
 You run this line on the main PC.
+It prints the line that you type on the new PC.
 
 ```bash
 bash bin/install_yoga_door.sh
 ```
 
-The script starts the door as a job that `systemd` runs for the user.
-It prints one line with a code.
-You type that line on the new PC as your own user.
-
-```bash
-curl 192.168.1.10:7411/y | sudo bash -s 123456
-```
-
-The line does these things on the new PC.
-
-- It turns `sshd` on and lets the key of the main PC log in.
-- It gives your user `sudo` with no password while the main PC works.
-- It keeps the PC on with the lid shut.
-- It proves that it has the code, and it never sends the code.
-
-The door then pins the `ssh` host key of the new PC and shuts.
-It lets one PC in, and ten wrong codes lock it.
-It starts one `Claude` session on the main PC.
-That session runs `run_all.sh` on the new PC and checks each stage.
-It copies the `GitHub` sign-in and the `Claude` sign-in with `setup/yoga_signin_copy.sh`.
-The script sends each sign-in through a pipe into `ssh`.
-It puts no sign-in in a command line.
-It keeps no sign-in in a file on the main PC.
-It prints no sign-in.
-At the end the session shuts the door on the new PC.
-Then it writes its notes to `~/.local/state/yoga-door/report.txt`.
-The new PC also shuts the door on its own after 24 hours.
-
-The new PC makes the first call through plain `http`.
-So you use the door on your home network only.
-The main PC may use `nftables` to block each call from your home network.
-Then the door adds one rule to `nftables`.
-The rule lets your home network reach the port of the door.
-The door takes the rule out when it shuts.
-
-- `python3 setup/yoga_door.py status` prints the state of the door.
-- `python3 setup/yoga_door.py reset` makes a new code and a new key.
-- `bin/install_yoga_door.sh --remove` takes the door off the main PC.
-- `sudo /var/lib/yoga-door/undo.sh` puts the new PC back as it was.
+`DOCS_YOGA_DOOR.md` tells what the door does and how you take it off.
 
 ## One script sets up the tool
 

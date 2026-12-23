@@ -128,6 +128,10 @@ grep -q '^##### .* install a$' "$STATE/run.log" || fail "the log must name each 
 has_tty() { return 1; }
 [[ "$(install_repo a tty - 'touch asked')" == *"you      a asks questions"* ]] || fail "tty with no terminal"
 [[ ! -e "$RUN_ALL_SRC/a/asked" ]] || fail "an installer that asks must not run with no terminal"
+[[ "$(install_repo a ask:.answers - 'touch asked')" == *"you      a asks questions"* ]] || fail "ask with no answers"
+touch "$HOME/.answers"
+[[ "$(install_repo a ask:.answers - 'touch answered')" == *"done     install a"* ]] || fail "the answers are there: no terminal needed"
+rm "$STATE/installed/a"
 [[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == \
 	*"you      a waits for ~/.config/home_guard/firebase_auth.json: cd "*"tool.seed_session"* ]] || fail "file need"
 [[ "$(file_hint .config/crdt-sync/firebase.json)" == *"from the main PC"* ]] || fail "hint for a config"

@@ -47,6 +47,13 @@ printf '$pool %s\n' "\$PWD" >>"\$RAN"
 : >"\$UNITS/$pool-sync.timer"
 STUB
 done
+mkdir -p "$UTILS/gatelock/systemd"
+echo '[Unit]' >"$UTILS/gatelock/systemd/evening-gates.service"
+EVENING="$HOME/.config/systemd/user/evening-gates.service"
+cat >"$UTILS/gatelock/install_evening_gates.sh" <<STUB
+printf 'evening %s\n' "\$PWD" >>"\$RAN"
+install -D gatelock/systemd/evening-gates.service "$EVENING"
+STUB
 git init -q "$UTILS"
 git -C "$UTILS" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 
@@ -76,7 +83,7 @@ run_line() { install_repo utils "$needs" "$check" "$act"; }
 # (the sick-day installer puts freedays in its venv).
 DRY=0
 [[ "$(run_line)" == *"done     install utils"* ]] || fail "the installers must run: $(cat "$STATE/run.log")"
-[[ "$(cat "$RAN")" == "freedays $UTILS"$'\n'"sickdays $UTILS" ]] || fail "both installers, in order, in utils: $(cat "$RAN")"
+[[ "$(cat "$RAN")" == "freedays $UTILS"$'\n'"sickdays $UTILS"$'\n'"evening $UTILS" ]] || fail "the installers, in order, in utils: $(cat "$RAN")"
 # The next run finds the two timers and starts nothing.
 : >"$RAN"
 [[ "$(run_line)" == *"ok       install utils"* ]] || fail "a PC with both timers must be left alone"
@@ -92,6 +99,14 @@ rm "$UNITS/sickdays-sync.timer"
 rm "$UNITS/freedays-sync.timer"
 [[ "$(DRY=1 run_line)" == *"missing  install utils"* ]] || fail "a PC with no free-day timer must be seen"
 [[ "$(run_line)" == *"done     install utils"* ]] || fail "the free-day timer must be put in"
+
+# The EliteBook, 2026-12-23: both timers, no unit for the evening tasks, so
+# the PC shut down without offering them. A unit of an older day counts too.
+rm "$EVENING"
+[[ "$(run_line)" == *"done     install utils"* && -e "$EVENING" ]] || fail "the evening unit must be put in"
+echo '# old' >"$EVENING"
+[[ "$(DRY=1 run_line)" == *"missing  install utils"* ]] || fail "an old evening unit must be seen"
+[[ "$(run_line)" == *"done     install utils"* ]] || fail "the old evening unit must be replaced"
 
 # An installer that fails is a failure of the run, and the second one does
 # not hide it.
