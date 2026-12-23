@@ -57,7 +57,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from _session_resume_closed import background, close
+from _session_resume_closed import background, close, forget
 from _session_resume_core import (
     BOOT_MAX_AGE,
     BOOT_NOTE,
@@ -242,7 +242,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="at login: reopen the session a boot nobody planned ended (once per boot)")
     rp.add_argument("--closed", action="store_true",
                     help="at login: reopen the desktop that `close` saved, if there is one")
-    sub.add_parser("close", help="save the desktop, about to be closed on purpose")
+    cp = sub.add_parser("close", help="save the desktop, about to be closed on purpose")
+    how = cp.add_mutually_exclusive_group()
+    how.add_argument("--keep", action="store_true",
+                     help="it is only hidden and runs on: save it, but end no browser")
+    how.add_argument("--forget", action="store_true", help="it is back by itself: drop the saved copy")
     sub.add_parser("background", help="after it closed: busy Claude sessions go on in tmux")
     up = sub.add_parser("unwarned")
     up.add_argument("--notice-id", required=True)
@@ -254,8 +258,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "unwarned":
         return check_unwarned(a.notice_id, a.grace, read_sessions)
-    if a.cmd in ("close", "background"):
-        return (close if a.cmd == "close" else background)(log)
+    if a.cmd == "close":
+        return forget(log) if a.forget else close(log, a.keep)
+    if a.cmd == "background":
+        return background(log)
     if a.cmd == "restore" and a.closed:
         return restore(log, CLOSED_SNAPSHOT) if CLOSED_SNAPSHOT.exists() else 0
     if a.cmd == "restore":

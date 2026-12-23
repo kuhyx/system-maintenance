@@ -2,9 +2,7 @@
 
 This repo runs the main care tasks of an `Arch` PC on a timer.
 This repo got its code from the `testsAndMisc` repo.
-That repo holds lots of tools.
 It kept its git log when it moved here.
-This tree shows the parts of the repo.
 
 ```
 bin/          periodic-system-maintenance.sh, auto-system-update.sh,
@@ -35,7 +33,8 @@ Each terminal comes back in its folder.
 So does its Claude session, with a note to go on.
 A user unit, `session-resume-snapshot`, saves the windows each minute too.
 So a fault that stops `i3` still leaves a fresh list.
-The night lockdown saves them too, and the next login opens them.
+The night lockdown only hides the desktop.
+It saves the windows too, for a crash or a reboot.
 
 ## A bad Mesa build no longer leaves you with no screen
 

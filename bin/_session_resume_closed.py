@@ -38,19 +38,33 @@ def gone(pids: list[int], seconds: float) -> list[int]:
         time.sleep(0.2)
 
 
-def close(log: Callable[[str], None]) -> int:
-    """Just before the desktop goes: save it, and end the browsers cleanly."""
-    i3 = io.live_i3()
+def forget(log: Callable[[str], None]) -> int:
+    """The desktop never went (it was parked, and is back): drop its saved copy."""
+    snap, i3 = load(CLOSED_SNAPSHOT), io.live_i3()
+    if snap and i3 and snap.get("i3_pid") == i3[1]:
+        CLOSED_SNAPSHOT.unlink(missing_ok=True)
+        log("the desktop is back by itself; its saved copy is gone")
+    return 0
+
+
+def close(log: Callable[[str], None], keep: bool = False) -> int:
+    """Just before the desktop goes: save it, and end the browsers cleanly.
+    KEEP: it is only parked, so end nothing; the file is for a crash or a reboot."""
+    i3, pending = io.live_i3(), load(CLOSED_SNAPSHOT)
+    extra = {"note": CLOSED_NOTE, "max_age": CLOSED_MAX_AGE}
     if not i3:
-        log("no desktop is open; nothing to save")
+        last = load(SNAPSHOT)
+        if last and pending and last.get("i3_pid") == pending.get("i3_pid"):
+            save(last | extra, CLOSED_SNAPSHOT)
+            log("the parked desktop crashed; its last minute is saved")
+        else:
+            log("no desktop is open; nothing to save")
         return 0
-    pending = load(CLOSED_SNAPSHOT)
     if pending and pending.get("i3_pid") != i3[1] and uptime_of(i3[1]) < 180:
         log("the last closed desktop is still being reopened; keeping its file")
         return 0
     # The minute-old one first: the caller may stop a hung fresh one at any time.
     last = load(SNAPSHOT)
-    extra = {"note": CLOSED_NOTE, "max_age": CLOSED_MAX_AGE}
     if last and last.get("i3_pid") == i3[1]:
         save(last | extra, CLOSED_SNAPSHOT)
     snap = io.take_snapshot()
@@ -60,6 +74,8 @@ def close(log: Callable[[str], None]) -> int:
     else:
         save(snap | extra, CLOSED_SNAPSHOT)
         log(f"saved {len(snap['windows'])} windows")
+    if keep:
+        return 0
     # A browser that loses its display "crashed" and may not reopen its tabs.
     browsers = [w["pid"] for w in snap.get("windows", [])
                 if w["kind"] == "app" and w.get("pid") and is_chromium(w["cmdline"])]
