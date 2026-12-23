@@ -178,11 +178,11 @@ It works in these stages, in this order.
   In a terminal it then starts the `GitHub` sign-in and the `Claude` sign-in.
   You sign in, and the same run goes on.
   Press `Ctrl-C` to skip a sign-in.
-- `repos` gets each repo that is not here yet.
-  With no `GitHub` sign-in it gets just the public ones.
+- `repos` gets each new repo and brings the rest up to date.
+  With no `GitHub` sign-in it gets the public ones.
   A folder that holds files already still gets its repo.
-  The files of the repo win.
-  The script keeps each file they replace in `~/.local/state/run_all/replaced`.
+  The repo puts its files there.
+  The script keeps each old file in `~/.local/state/run_all/replaced`.
 - `tune` sets the PC up for the parts it has.
   It reads the RAM size, the count of `CPU` threads and the `GPU`.
   It sets up `zram` swap at the size that fits the RAM.
@@ -196,7 +196,7 @@ It works in these stages, in this order.
   With none, a `pacman-git` build gets a file and then hangs.
   Next it brings the packages up to date, at most once a day.
   When that step fails, the stage installs no package.
-  Each step waits out a held `pacman` lock.
+  Each step waits out a `pacman` lock.
   The `setup/pins.conf` file lists the packages that must keep one version.
   The script gets that version from `archive.archlinux.org` and holds it.
   Each game repo needs `Godot 4.7.2`, so the file lists it.

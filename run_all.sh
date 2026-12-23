@@ -201,7 +201,7 @@ clone_repo() {
 
 stage_repos() {
     ((DRY)) || mkdir -p "$SRC"
-    local name dir names
+    local name dir names here=()
     if ! names="$(list_repos)"; then
         # A dry run on a bare Arch: python comes with the base stage.
         if ((DRY)) && ! type -P python3 >/dev/null; then
@@ -215,9 +215,19 @@ stage_repos() {
     while read -r name; do
         [[ -n "$name" ]] || continue
         dir="$(repo_dir "$name")"
+        [[ ! -d "$dir/.git" ]] || here+=("$dir")
         step "repo $name" "[[ -d '$dir/.git' ]]" "clone_repo 'https://github.com/$OWNER/$name' '$dir'"
         ((DRY == 0)) || [[ -d "$dir" ]] || TO_CLONE[$dir]=1
     done <<<"$names"
+    # A repo that was here before this run gets what was pushed since: the
+    # clone of this repo too, so the stages below run the code of today.
+    ((DRY == 0 && ${#here[@]})) || return 0
+    declare -F pull_repos >/dev/null || part run_all_pull
+    if declare -F pull_repos >/dev/null; then
+        pull_repos "${here[@]}"
+    else
+        say "  note     the repos that were here stay as they are: could not load setup/run_all_pull.sh"
+    fi
 }
 
 # The stages after repos live in setup/: they need the repos on disk anyway,
