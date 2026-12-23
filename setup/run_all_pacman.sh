@@ -94,9 +94,11 @@ download_user_ok() {
 }
 
 # download_user_set: the user alpm, made the way the pacman package makes it,
-# and the line that names it, under [options].
+# and the line that names it, under [options]. No package of Arch makes
+# /etc/sysusers.d, so the folder is made first.
 download_user_set() {
     if ! id -u alpm >/dev/null 2>&1; then
+        as_root mkdir -p "$SYSUSERS_D" || return 1
         printf '%s\n' 'u! alpm - "Arch Linux Package Management" -' |
             as_root tee "$SYSUSERS_D/alpm.conf" >/dev/null || return 1
         as_root systemd-sysusers "$SYSUSERS_D/alpm.conf" || return 1

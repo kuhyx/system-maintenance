@@ -137,9 +137,9 @@ lock_stale && fail "a lock file made in this boot may belong to a running pacman
 grep -q "step \"no pacman lock left from before this boot\" '! lock_stale' 'as_root rm -f -- \"\$PACMAN_LOCK\"'" \
 	"$SCRIPT_DIR/../setup/run_all_stages.sh" || fail "the packages stage removes only a stale lock"
 rm "$PACMAN_LOCK"
-# The user that downloads. USERS stands in for the users of the PC.
+# The user that downloads. USERS stands in for the users of the PC. The folder
+# is not there, as on Arch: no package makes /etc/sysusers.d.
 SYSUSERS_D="$TMP_DIR/sysusers.d"
-mkdir -p "$SYSUSERS_D"
 USERS=()
 # shellcheck disable=SC2329  # download_user_ok and download_user_set call them
 id() { [[ " ${USERS[*]} " == *" ${!#} "* ]]; }
