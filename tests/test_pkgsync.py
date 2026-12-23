@@ -239,11 +239,34 @@ def test_removal_needed_by_another_package_becomes_a_dependency() -> None:
     assert report == ["pacman: lib: kept as a dependency", "pacman: app: removed"]
 
 
-def test_one_by_one_managers_use_their_sources() -> None:
+def test_one_by_one_managers_use_their_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pkgsync, "HOME", tmp_path)
+    (tmp_path / "src/local").mkdir(parents=True)
     uv = next(m for m in pkgsync.MANAGERS if m.name == "uv-tool")
     fake = Fake()
     pkgsync.apply(uv, Plan({}, install={"ruff": "", "local": "~/src/local"}), fake, [])
     assert fake.ran == ["uv tool install --from " + str(pkgsync.HOME / "src/local") + " local", "uv tool install ruff"]
+
+
+def test_a_tool_whose_folder_is_not_on_this_pc_is_left_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pkgsync, "HOME", tmp_path)
+    fake, report = Fake(), []
+    for name, source in (("uv-tool", "~/mcp/x"), ("cargo", "--path ~/mcp/x")):
+        manager = next(m for m in pkgsync.MANAGERS if m.name == name)
+        pkgsync.apply(manager, Plan({}, install={"x": source, "web": "--git https://h/web"}), fake, report)
+    assert [c for c in fake.ran if c.endswith(" x")] == [] and len(fake.ran) == 2
+    assert report[-1] == "cargo: x: left out, this PC has no ~/mcp/x"
+    assert not any("FAILED" in r for r in report)
+
+
+def test_flatpak_runs_as_root() -> None:
+    fake = Fake()
+    flatpak = next(m for m in pkgsync.MANAGERS if m.name == "flatpak")
+    pkgsync.apply(flatpak, Plan({}, install={"net.x.App": ""}, remove=["net.y.App"]), fake, [])
+    assert fake.ran == [
+        "sudo -n flatpak install -y --noninteractive flathub net.x.App",
+        "sudo -n flatpak uninstall -y --noninteractive net.y.App",
+    ]
 
 
 def test_a_second_sync_waits_for_the_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

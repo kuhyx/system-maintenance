@@ -143,6 +143,7 @@ It asks `pacman` for all of them in one go.
 When that fails, it asks for each half, down to the one name that fails.
 It leaves out a name that a package on this PC provides.
 It starts nothing while the lock file of `pacman` is there.
+It skips a tool from a folder that this PC lacks.
 It drops a package here when some other PC took it off the list.
 If some other package needs it, `pacman -D --asdeps` keeps it.
 The first run on a PC adds packages but drops none.

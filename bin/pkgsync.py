@@ -65,11 +65,20 @@ def run(cmd: list[str]) -> tuple[int, str]:
 # ── the managers ─────────────────────────────────────────────────────────────
 
 SUDO_PACMAN = ["sudo", "-n", "pacman"]
+# As root: flatpak sets up its folder and the flathub remote only then, and with
+# no one at the screen (a new PC, a timer) it refuses a plain user.
+SUDO_FLATPAK = ["sudo", "-n", "flatpak"]
 NO_ASK = ["--noconfirm"]
 
 
 def expand(source: str) -> str:
     return str(HOME / source[2:]) if source.startswith("~/") else source
+
+
+def missing_folder(source: str) -> str:
+    """The folder `source` ("~/x" or "--path ~/x") names, when this PC has no such folder."""
+    where = source.rpartition(" ")[2]
+    return where if where.startswith("~/") and not Path(expand(where)).exists() else ""
 
 
 @dataclass
@@ -117,8 +126,8 @@ MANAGERS = [
         "flatpak",
         "flatpak",
         lambda r: read_flatpak(r(["flatpak", "list", "--app", "--columns=application,origin"])[1]),
-        lambda n, s: ["flatpak", "install", "-y", "--noninteractive", s or "flathub", n],
-        lambda n: ["flatpak", "uninstall", "-y", "--noninteractive", n],
+        lambda n, s: [*SUDO_FLATPAK, "install", "-y", "--noninteractive", s or "flathub", n],
+        lambda n: [*SUDO_FLATPAK, "uninstall", "-y", "--noninteractive", n],
     ),
     Manager(
         "pipx",
@@ -224,6 +233,9 @@ def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> None:
         install_batch(manager.name, lambda group: [*manager.install(group[0], "")[:-1], *group], names, runner, report)
     else:
         for name in sorted(p.install):
+            if gone := missing_folder(p.install[name]):
+                report.append(f"{manager.name}: {name}: left out, this PC has no {gone}")
+                continue
             code, out = runner(manager.install(name, p.install[name]))
             report.append(f"{manager.name}: install {name}: " + ("ok" if code == 0 else "FAILED " + out.strip()[-300:]))
     for name in p.remove:
