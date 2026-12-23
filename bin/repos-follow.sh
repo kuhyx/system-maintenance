@@ -84,6 +84,11 @@ follow() {
     pull_repos "${dirs[@]}"
     part run_all_stages # after the pull: the code of today
     for dir in "${dirs[@]}"; do install_news "$dir"; done
+    # The laptop has the services of the main PC, stopped: they must be ready
+    # to start there in the version that was pushed.
+    [[ "$(cat "$HOME/.config/failover/role" 2>/dev/null)" != standby ]] ||
+        step "programs of the failover" "bash '$SELF_REPO/setup/failover_install.sh' fresh" \
+            "bash '$SELF_REPO/setup/failover_install.sh' refresh"
     say "$N_DONE done, $N_FAILED failed, ${#TURNS[@]} wait for the owner"
     ((N_FAILED + ${#TURNS[@]})) || return 0
     wait="$(printf '%s\n' "${FAILED[@]}" "${TURNS[@]}" | sed '/^$/d')"

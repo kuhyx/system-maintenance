@@ -244,6 +244,24 @@ The main PC gets no such timer, since you do the work there.
 - `bin/install_repos_follow.sh` sets up the timer.
 - `bin/install_repos_follow.sh --remove` takes it off.
 
+## The laptop runs three services while the main PC is off
+
+`tutor`, `signal-bot` and `todoImplementer` each have one outside account.
+So only one PC may run them at a time, and by default that is the main PC.
+`bin/failover.py` runs on both PCs and moves the three services over.
+
+- The main PC shuts down or sleeps: the laptop starts them 5 minutes later.
+- The main PC loses its power or its network: the laptop starts them after 10 minutes.
+- The main PC comes back: the laptop stops them and hands them over.
+
+The state goes over as encrypted files in the private repo `failover-state`.
+The key is in `~/.config/failover/key` on the two PCs and nowhere else.
+A card that a PC has not finished stays with that PC.
+
+- `bin/failover.py status` says who runs them now.
+- `sudo systemctl stop failover` hands them over at once.
+- `setup/failover_install.sh` sets it up, and its head lists the files a laptop needs.
+
 ## The main PC sets up a new PC through a door
 
 The main PC has no way into a new PC.

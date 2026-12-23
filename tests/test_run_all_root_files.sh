@@ -36,7 +36,7 @@ export PATH="$TMP_DIR/stub:$PATH"
 
 # The repo as it is in this checkout, and the root installer where the line
 # looks for it.
-cp -R "$REPO_DIR"/{bin,systemd,pacman-hooks,scripts} "$LIVE_REPO/"
+cp -R "$REPO_DIR"/{bin,systemd,pacman-hooks,scripts,setup} "$LIVE_REPO/"
 git init -q "$LIVE_REPO"
 git -C "$LIVE_REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 installer="$RUN_ALL_SRC/testsAndMisc/linux_configuration/periodic_background/setup_periodic_system.sh"

@@ -1,0 +1,28 @@
+[Unit]
+Description=failover: tutor, signal-bot and todoImplementer run on one of two PCs
+Documentation=file://__HOME__/src/system-maintenance/bin/failover.py
+# Started after all it needs, so that at shutdown it stops first: it still has
+# the network, docker and the user's services for the last copy.
+Wants=network-online.target
+After=network-online.target nss-lookup.target NetworkManager.service docker.service user@__UID__.service
+Requires=user@__UID__.service
+# A PC that goes to sleep hands over too; failover-resume.service starts it again.
+Conflicts=sleep.target
+Before=sleep.target
+StartLimitIntervalSec=0
+
+[Service]
+User=__USER__
+Environment=HOME=__HOME__
+Environment=XDG_RUNTIME_DIR=/run/user/__UID__
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/__UID__/bus
+Environment=PATH=/usr/local/bin:/usr/bin
+ExecStart=/usr/bin/python3 __HOME__/src/system-maintenance/bin/failover.py run
+# SIGTERM reaches only the script: a copy that runs then finishes.
+KillMode=mixed
+TimeoutStopSec=180
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

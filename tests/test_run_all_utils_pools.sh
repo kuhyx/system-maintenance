@@ -54,6 +54,11 @@ cat >"$UTILS/gatelock/install_evening_gates.sh" <<STUB
 printf 'evening %s\n' "\$PWD" >>"\$RAN"
 install -D gatelock/systemd/evening-gates.service "$EVENING"
 STUB
+mkdir -p "$UTILS/plain_docs/.venv/bin"
+cat >"$UTILS/plain_docs/install.sh" <<'STUB'
+printf 'plain_docs %s\n' "$PWD" >>"$RAN"
+install -m 755 /dev/null plain_docs/.venv/bin/plain-docs-hook
+STUB
 git init -q "$UTILS"
 git -C "$UTILS" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 
@@ -83,7 +88,7 @@ run_line() { install_repo utils "$needs" "$check" "$act"; }
 # (the sick-day installer puts freedays in its venv).
 DRY=0
 [[ "$(run_line)" == *"done     install utils"* ]] || fail "the installers must run: $(cat "$STATE/run.log")"
-[[ "$(cat "$RAN")" == "freedays $UTILS"$'\n'"sickdays $UTILS"$'\n'"evening $UTILS" ]] || fail "the installers, in order, in utils: $(cat "$RAN")"
+[[ "$(cat "$RAN")" == "freedays $UTILS"$'\n'"sickdays $UTILS"$'\n'"evening $UTILS"$'\n'"plain_docs $UTILS" ]] || fail "the installers, in order, in utils: $(cat "$RAN")"
 # The next run finds the two timers and starts nothing.
 : >"$RAN"
 [[ "$(run_line)" == *"ok       install utils"* ]] || fail "a PC with both timers must be left alone"
