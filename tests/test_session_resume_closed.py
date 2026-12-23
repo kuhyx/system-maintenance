@@ -9,6 +9,7 @@ runs in tmux was saved as an empty shell.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import time
@@ -66,7 +67,22 @@ def test_a_tab_on_tmux_remembers_its_session_and_attaches_again() -> None:
     assert tab == {"cwd": "/home/u/src/a", "claude": "sid", "busy": True, "tmux": AT}
     cmd = plan.tab_command(tab, "/bin/zsh")
     assert cmd == ("cd /home/u/src/a 2>/dev/null; tmux -S /tmp/tmux-1000/todoimpl attach-session -t "
-                   "=ti-s-t1:; exec /bin/zsh -i")
+                   "'=ti-s-t1:'; exec /bin/zsh -i")
+
+
+@pytest.mark.parametrize("shell", ["zsh", "bash"])
+def test_a_real_shell_runs_the_tmux_line_to_its_end(tmp_path: Path, shell: str) -> None:
+    """zsh dropped the whole line at a bare "=ti-s-t1:", and the window closed at once."""
+    real = shutil.which(shell)
+    if not real:
+        pytest.skip(f"no {shell} here")
+    for name in ("tmux", "last"):
+        (tmp_path / name).write_text(f'#!/bin/sh\necho {name} "$@"\n')
+        (tmp_path / name).chmod(0o755)
+    cmd = plan.tab_command({"cwd": str(tmp_path), "claude": "sid", "tmux": AT}, str(tmp_path / "last"))
+    out = subprocess.run([real, "-c", cmd], capture_output=True, text=True, check=False,
+                         env={"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path)})
+    assert out.stdout.splitlines() == [f"tmux -S {SOCK} attach-session -t =ti-s-t1:", "last -i"], out.stderr
 
 
 def test_tmux_clients_asks_each_socket_in_use(monkeypatch) -> None:

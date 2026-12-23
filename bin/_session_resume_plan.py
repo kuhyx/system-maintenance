@@ -70,8 +70,11 @@ def tab_command(tab: dict, shell: str, note: str = CONTINUE) -> str:
     if tab.get("tmux"):
         at = tab["tmux"]
         # "=name:" is the exact session (tmux 3.8 takes a bare "=name" for a window).
-        return (f"{cd}; tmux -S {shlex.quote(at['socket'])} attach-session -t "
-                f"{shlex.quote('=' + at['session'] + ':')}; exec {shell} -i")
+        # Always in quotes (shlex.quote leaves "=" bare): zsh reads a bare "=name" as the path of a
+        # command, fails, and drops the rest of the line, so the window closed at once (2026-12-23).
+        target = "'=" + at["session"].replace("'", "'\\''") + ":'"
+        return (f"{cd}; tmux -S {shlex.quote(at['socket'])} attach-session -t {target}; "
+                f"exec {shell} -i")
     if not tab.get("claude"):
         return f"{cd}; exec {shell} -i"
     inner = f"claude --resume {shlex.quote(tab['claude'])}"
