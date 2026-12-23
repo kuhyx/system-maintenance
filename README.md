@@ -32,10 +32,11 @@ It turns on a one-time auto login and restarts the display manager.
 After the new login it turns the auto login off again.
 Then `session_resume.py` opens the windows again on their workspaces.
 Each terminal comes back in its folder.
-A Claude session comes back with `claude --resume`.
-A Claude session that was at work gets a note to go on.
+So does its Claude session.
+One that was at work gets a note to go on.
 A user unit, `session-resume-snapshot`, saves the windows each minute too.
 So a fault that stops `i3` still leaves a fresh list.
+The night lockdown saves them too, and the next login opens them.
 
 ## A bad Mesa build no longer leaves you with no screen
 
