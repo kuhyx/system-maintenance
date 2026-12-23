@@ -20,6 +20,10 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 export HOME="$TMP_DIR/home" XDG_STATE_HOME="$TMP_DIR/state" RUN_ALL_SRC="$TMP_DIR/src"
 mkdir -p "$HOME" "$RUN_ALL_SRC/system-maintenance"
 cp -R "$REPO_DIR/bin" "$REPO_DIR"/home-tidy*.toml "$RUN_ALL_SRC/system-maintenance/"
+# What xdg-user-dirs 0.20 wrote at the first login there.
+mkdir -p "$HOME/.config" "$HOME/Projects"
+# shellcheck disable=SC2016
+printf 'XDG_%s_DIR="$HOME/%s"\n' DESKTOP "" DOWNLOAD Downloads DOCUMENTS Documents PROJECTS Projects >"$HOME/.config/user-dirs.dirs"
 unset GOPATH FVM_CACHE_PATH
 
 # shellcheck source=../run_all.sh
@@ -53,6 +57,10 @@ grep -q '^export FVM_CACHE_PATH="\$HOME/sdk/fvm"$' "$HOME/.zshenv" || fail "no F
 grep -q '^export ANDROID_HOME="\$HOME/sdk/foss-android-sdk"$' "$HOME/.zshenv" || fail "ANDROID_HOME is not the foss SDK"
 # shellcheck disable=SC2016
 grep -q '^XDG_DESKTOP_DIR="\$HOME/inbox"$' "$HOME/.config/user-dirs.dirs" || fail "the desktop folder is not inbox"
+# shellcheck disable=SC2016
+grep -q '^XDG_PROJECTS_DIR="\$HOME/src"$' "$HOME/.config/user-dirs.dirs" || fail "the projects folder is not src"
+# shellcheck disable=SC2016
+! grep -q '"\$HOME/"$' "$HOME/.config/user-dirs.dirs" || fail "a folder is still the home itself"
 # The installers of this same run must see it: no shell has read the file.
 [[ "${FVM_CACHE_PATH:-}" == "$HOME/sdk/fvm" && "${GOPATH:-}" == "$HOME/sdk/go" ]] ||
 	fail "the env of this run: FVM_CACHE_PATH=${FVM_CACHE_PATH:-} GOPATH=${GOPATH:-}"

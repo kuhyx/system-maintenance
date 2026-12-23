@@ -63,6 +63,9 @@ PUBLICSHARE = "$HOME/.local/share/public"
 MUSIC = "$HOME/media/music"
 PICTURES = "$HOME/media/pictures"
 VIDEOS = "$HOME/media/videos"
+# xdg-user-dirs 0.20 has this folder too: its first run at a login makes
+# ~/Projects (the Yoga, 2026-12-23) and names it in the file.
+PROJECTS = "$HOME/src"
 
 [env]
 # Exports appended to ~/.zshenv (idempotent block) because these tools
