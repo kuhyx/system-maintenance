@@ -128,9 +128,12 @@ It writes that to the lists, then it runs `git commit` and `git push`.
 Its `git pull` gets the news from the other PCs too.
 It adds each package on the list that this PC lacks.
 It asks `pacman` for all of them in one go.
-When that fails, it asks for each half, down to the one name that fails.
-It leaves out a name that a package on this PC provides.
+When that fails, it tries each half of the names.
+It splits a half that fails, down to the one name at fault.
+It leaves out a name that a package here has in its `provides`.
 It starts nothing while the lock file of `pacman` is there.
+It skips a run while `yay` runs or that lock is from this boot.
+Else the list would get a name from a half-done job.
 It skips a tool from a folder that this PC lacks.
 It drops a package here when some other PC took it off the list.
 If some other package needs it, `pacman -D --asdeps` keeps it.

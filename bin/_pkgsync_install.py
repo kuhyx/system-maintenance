@@ -13,6 +13,10 @@ failing the same way. The causes, and what this file does about each:
     after a yes, so the build that is here stays (`in_conflict`);
   - a cause that is not one name (no network, old package lists): halves
     then cost two failed transactions per name, so it stops at GIVE_UP.
+
+Measured on the main PC, 2026-12-23 13:50: a sync read the PC while yay was
+in the middle of an install, and 9 names went on the list of every PC for
+an hour. The sync now reads nothing at such a moment (`busy`).
 """
 
 from __future__ import annotations
@@ -34,6 +38,34 @@ CONFLICT = re.compile(r"^:: (\S+) and (\S+) are in conflict", re.MULTILINE)
 # of the 320 must all be refused. With no limit, 236 names that all fail are
 # 471 failed transactions (name by name it was 237).
 GIVE_UP = 24
+PROC = Path("/proc")
+
+
+def busy() -> str:
+    """Why this PC's packages are in the middle of a change, or "".
+    yay installs what a build needs as explicit packages and marks them as
+    dependencies only when pacman's hooks are done (29 s later that day), and
+    during an upgrade a package is not there for a moment. A sync that reads
+    the PC then puts the first on the list and takes the second off it, for
+    every PC. A lock file from before this boot has no owner: it does not
+    count here, and `locked` reports it."""
+    for comm in PROC.glob("[0-9]*/comm"):
+        try:
+            if comm.read_text().strip() == "yay":
+                return f"yay runs (pid {comm.parent.name})"
+        except OSError:  # the process ended
+            continue
+    try:
+        made = PACMAN_LOCK.stat().st_mtime
+    except OSError:
+        return ""
+    try:
+        boot = re.search(r"^btime (\d+)$", (PROC / "stat").read_text(), re.MULTILINE)
+    except OSError:
+        boot = None
+    if boot and made < int(boot[1]):
+        return ""
+    return f"a pacman transaction runs ({PACMAN_LOCK} is there)"
 
 
 def locked(who: str, waiting: str, report: list[str]) -> bool:

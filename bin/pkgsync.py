@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # bin/ is on sys.path when this runs as a script, as for the other tools here.
-from _pkgsync_install import Run, install_batch, locked, unprovided
+from _pkgsync_install import Run, busy, install_batch, locked, unprovided
 from _pkgsync_read import (
     Specs,
     lines,
@@ -322,6 +322,11 @@ def _sync(runner: Run) -> int:
         code, out = git("pull", "-q", "--rebase", "--autostash")
     if code != 0:
         report.append("git pull FAILED (syncing the local copy) " + out.strip()[-300:])
+    if why := busy():  # right before the first read of this PC
+        note = f"pkgsync: skipped, {why}: no list and no package was changed, the next sync tries again\n"
+        (STATE_DIR / "report.txt").write_text(note)
+        print(note, end="")
+        return 1
     state_path = STATE_DIR / "last.json"
     state = load_state(state_path)
     patterns = host_only()
