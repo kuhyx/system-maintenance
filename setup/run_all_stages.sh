@@ -265,6 +265,8 @@ stage_install() {
 }
 
 stage_verify() {
+    declare -F sync_turn >/dev/null || part run_all_sync
+    sync_turn
     step "no failed system unit" '[[ -z "$(systemctl --failed --no-legend --plain)" ]]' 'false'
     step "no failed user unit" '[[ -z "$(systemctl --user --failed --no-legend --plain)" ]]' 'false'
     step "1 GB of memory is free to use" '(( $(awk "/^MemAvailable:/{print \$2}" /proc/meminfo) > 1000000 ))' 'false'

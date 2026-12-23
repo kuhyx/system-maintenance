@@ -132,8 +132,18 @@ has_tty() { return 1; }
 	*"you      a waits for ~/.config/home_guard/firebase_auth.json: cd "*"tool.seed_session"* ]] || fail "file need"
 [[ "$(file_hint .config/crdt-sync/firebase.json)" == *"from the main PC"* ]] || fail "hint for a config"
 [[ "$(file_hint src/signal-bot/.env)" == *"register_bot.sh" ]] || fail "hint for the bot account"
+# A PC that has the guards and no session of the sync account: the summary
+# says so (the Yoga, 2026-12-23: the run said nothing, the guards locked on
+# no data). A PC with no guards, or with a session, gets no such line.
+# shellcheck disable=SC2329  # stage_verify calls step
+sync_line() { (TURNS=() && step() { :; } && stage_verify >/dev/null && echo "${#TURNS[@]} ${TURNS[*]}"); }
+[[ "$(sync_line)" == "0 " ]] || fail "no sync library on this PC: no turn"
+mkdir -p "$RUN_ALL_SRC/utils/crdt-sync"
+[[ "$(sync_line)" == "1 the sync account has no session on this PC"*"tool.seed_session --client-id "*'oauth_client_secret)"' ]] ||
+	fail "no session of the sync account: $(sync_line)"
 mkdir -p "$HOME/.config/home_guard"
 : >"$HOME/.config/home_guard/firebase_auth.json"
+[[ "$(sync_line)" == "0 " ]] || fail "a session is there: no turn"
 [[ "$(install_repo a file:.config/home_guard/firebase_auth.json - 'touch seeded')" == *"done     install a"* ]] ||
 	fail "the file is there"
 [[ "$(install_repo a tty - 'touch asked')" == *"ok       install a"* ]] || fail "installed: no terminal needed"
