@@ -40,6 +40,7 @@ check
 checkbashisms
 chitose
 chromaprint
+chromium
 chrony
 chrpath
 composer
@@ -140,6 +141,7 @@ iftop
 imagemagick
 img2pdf
 inotify-tools
+intel-gpu-tools
 iw
 iwd
 jadx

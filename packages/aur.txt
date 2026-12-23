@@ -26,6 +26,7 @@ diet-guard-app
 dnslookup-git
 docker-mcp
 dotnet-sdk-9.0
+electron32-bin
 fan2go-git
 ffmpeg-audio-thumbnailer
 flameshot-git
