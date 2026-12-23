@@ -113,6 +113,23 @@ FIXED_LOG="$GOOD_LOG" run check || fail "repo fix must exit 0: $(cat "$TMP/w/std
 grep -qx 'pacman -S --noconfirm --ask 4 mesa vulkan-nouveau lib32-mesa lib32-vulkan-nouveau' "$TMP/w/events" ||
 	fail "without kept files the repo Mesa goes back: $(cat "$TMP/w/events")"
 
+# --- The kept files need a library that an upgrade took away (2026-12-23:
+# libdisplay-info.so.3): they never get installed, the repo Mesa goes in.
+setup "$git_stack"
+printf 'vulkan-nouveau 1:26.3.1-3\n' >"$TMP/w/state/good.list"
+mkdir -p "$TMP/w/state/good" "$TMP/w/pkg/usr/lib"
+touch "$TMP/w/pkg/usr/lib/libvulkan_nouveau.so"
+bsdtar -cf "$TMP/w/state/good/vulkan-nouveau-1:26.3.1-3-x86_64.pkg.tar.zst" -C "$TMP/w/pkg" usr
+printf '#!/bin/bash\necho "	libdisplay-info.so.3 => not found"\n' >"$TMP/w/ldd"
+chmod +x "$TMP/w/ldd"
+printf '%s\n' "$BAD_LOG" >"$TMP/w/Xorg.0.log"
+XG_LDD="$TMP/w/ldd" FIXED_LOG="$GOOD_LOG" run check || fail "repo fix must exit 0: $(cat "$TMP/w/stderr")"
+grep -q 'pacman -U' "$TMP/w/events" && fail "a kept Mesa that does not load must not be installed"
+grep -q '^pacman -S .* mesa vulkan-nouveau' "$TMP/w/events" ||
+	fail "a kept Mesa that does not load -> the repo Mesa: $(cat "$TMP/w/events")"
+grep -q 'libvulkan_nouveau.so needs libdisplay-info.so.3' "$TMP/w/stderr" ||
+	fail "the log must name the missing library: $(cat "$TMP/w/stderr")"
+
 # --- The fix does not help: Claude opens to fix it.
 setup "$git_stack"
 cp -R "$TMP/good-state/." "$TMP/w/state/"

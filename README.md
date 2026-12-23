@@ -43,7 +43,8 @@ A broken `mesa-git` build would stop X from starting.
 `x-guard.sh` checks X each time the display manager starts.
 When X works, it saves the Mesa packages as the last good set.
 When X fails after a Mesa change, it puts the last good set back.
-With no saved files it puts the repo Mesa back.
+It first checks that the saved files still load.
+If they do not, or if there are none, it puts the repo Mesa back.
 Then it restarts the display manager and checks X once more.
 If X still fails, it opens Claude on `tty9` with a report of the logs.
 You see Claude on the screen, and it asks to fix X.

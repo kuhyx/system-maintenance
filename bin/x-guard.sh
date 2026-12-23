@@ -8,16 +8,17 @@
 #   check      Wait for this X start to finish. If X works, save the Mesa
 #              stack as the last good one (and keep its package files).
 #              If X fails after a Mesa change: put back the kept files of
-#              the last good stack, else the repo Mesa, and restart the
-#              display manager. If X still fails, or Mesa did not change,
-#              open Claude on tty9 with a report and switch to it.
+#              the last good stack (if they still load), else the repo
+#              Mesa, and restart the display manager. If X still fails, or
+#              Mesa did not change, open Claude on tty9 with a report and
+#              switch to it.
 #   mark-good  Save the stack as good now, without the X check.
 #
 # Each X start that works also touches $RUN/x-ok: x-boot-check.sh waits
 # for it before the boot counts as good (boot counting, 2026-12-07).
 #
 # Test hooks: XG_STATE_DIR XG_RUN_DIR XG_XLOG XG_PACMAN XG_CACHE_DIRS XG_DM_START
-# (seconds since boot) XG_BTIME XG_WAIT XG_POLL XG_DM_FAILED_CMD
+# (seconds since boot) XG_LDD XG_BTIME XG_WAIT XG_POLL XG_DM_FAILED_CMD
 # XG_RESTART_CMD XG_CLAUDE_CMD XG_USER XG_VT.
 
 set -euo pipefail
@@ -28,6 +29,7 @@ readonly XLOG="${XG_XLOG:-/var/log/Xorg.0.log}"
 # /usr/bin/pacman is the digital-wellbeing wrapper; a root repair skips it.
 readonly PACMAN="${XG_PACMAN:-/usr/bin/pacman.orig}"
 readonly CACHE_DIRS="${XG_CACHE_DIRS:-/var/cache/pacman/pkg /home/*/.cache/yay/*}"
+readonly LDD="${XG_LDD:-ldd}"
 readonly WAIT="${XG_WAIT:-120}"
 readonly POLL="${XG_POLL:-2}"
 readonly DM_FAILED_CMD="${XG_DM_FAILED_CMD:-systemctl is-failed --quiet display-manager.service}"
@@ -152,6 +154,31 @@ clear_stale_lock() {
 	return 0
 }
 
+# The kept package files still load with the libraries of today. Checked
+# before the install: on 2026-12-23 the kept NVK needed libdisplay-info.so.3,
+# an upgrade had left only .so.4, and the rollback itself took the GPU away.
+kept_loads() { # $@ = package files
+	local dir f missing="" ok=0
+	dir=$(mktemp -d)
+	for f in "$@"; do
+		bsdtar -xf "$f" -C "$dir" 2>/dev/null || {
+			say "cannot unpack $f"
+			ok=1
+		}
+	done
+	while IFS= read -r -d '' f; do
+		missing+=$(LD_LIBRARY_PATH="$dir/usr/lib:$dir/usr/lib32" "$LDD" "$f" 2>/dev/null |
+			awk -v so="${f##*/}" '/not found/ { print so " needs " $1 }' || true)$'\n'
+	done < <(find "$dir" -type f -name '*.so*' -print0)
+	rm -rf "$dir"
+	missing=$(grep . <<<"$missing" | sort -u || true)
+	[[ -z $missing ]] || {
+		say "the last good Mesa no longer loads: ${missing//$'\n'/, }"
+		ok=1
+	}
+	return "$ok"
+}
+
 # Puts back the last good Mesa. Fails when Mesa is not the suspect.
 fix_mesa() {
 	[[ -f $STATE/good.list ]] || {
@@ -166,10 +193,11 @@ fix_mesa() {
 	local kept
 	kept=$(find "$STATE/good" -maxdepth 1 -name '*.pkg.tar.*' 2>/dev/null | sort)
 	# --ask 4: yes to "remove the conflicting mesa-git".
-	if [[ -n $kept && $(wc -l <<<"$kept") == $(grep -c . "$STATE/good.list") ]]; then
+	local -a files=()
+	[[ -z $kept ]] || mapfile -t files <<<"$kept"
+	if ((${#files[@]} > 0 && ${#files[@]} == $(grep -c . "$STATE/good.list"))) && kept_loads "${files[@]}"; then
 		say "X fails after a Mesa change; putting back the last good Mesa"
-		mapfile -t kept <<<"$kept"
-		"$PACMAN" -U --noconfirm --ask 4 "${kept[@]}" >&2
+		"$PACMAN" -U --noconfirm --ask 4 "${files[@]}" >&2
 	else
 		say "X fails after a Mesa change; installing the repo Mesa"
 		"$PACMAN" -S --noconfirm --ask 4 "${REPO_SET[@]}" >&2
