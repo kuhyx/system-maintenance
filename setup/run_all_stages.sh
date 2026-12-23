@@ -138,6 +138,7 @@ stage_packages() {
     lock_note
     # After the sync: a timer that is turned on late starts a sync at once.
     step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
+    autorandr_retry
 }
 
 # auto_deps: fetch what the lock files of the repo in $PWD name, nothing else.

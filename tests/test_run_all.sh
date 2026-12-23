@@ -213,7 +213,7 @@ out="$(BROKE=1 stage_out)"
 [[ "$out" != *"held at"* && "$out" != *"first package sync"* && "$out" != *"pkgsync timer"* ]] ||
 	fail "after a failed upgrade the stage must install nothing: $out"
 out="$(BROKE=0 stage_out)"
-[[ "$out" == *"step godot held at 4.7.2-1"*"first package sync"*"step pkgsync timer" && "$out" != *"skip  "* ]] ||
+[[ "$out" == *"step godot held at 4.7.2-1"*"first package sync"*"step pkgsync timer"* && "$out" != *"skip  "* ]] ||
 	fail "after an upgrade the stage goes on (and a failure of the last run is forgotten): $out"
 [[ "$out" == *"step no pacman lock"*"step pacman downloads as a user of its own"*"step multilib"* ]] ||
 	fail "the download user is set before the first download: $out"

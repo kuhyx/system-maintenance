@@ -207,3 +207,20 @@ makepkg_zstd_set() {
         'COMPRESSZST=(zstd -c -T0 -)' |
         as_root tee "$MAKEPKG_CONF.d/90-zstd-level.conf" >/dev/null
 }
+
+# autorandr_retry: autorandr 1.15 dies when a process ends while it reads
+# /proc/<pid>/environ, which happens at the start of a PC, when many do. Its
+# unit then stays failed: on the EliteBook, 2026-12-23 17:31, one of the three
+# runs of that start. A second run is fine, so systemd makes one; with a fault
+# that stays, the ninth start in a minute is refused and the unit is failed.
+AUTORANDR_CONF="${RUN_ALL_AUTORANDR_CONF:-/etc/systemd/system/autorandr.service.d/10-retry.conf}"
+autorandr_retry() {
+    step "autorandr runs again after a crash" \
+        "! pacman -Qq autorandr || grep -qsx Restart=on-failure '$AUTORANDR_CONF'" autorandr_retry_set
+}
+autorandr_retry_set() {
+    as_root install -d "${AUTORANDR_CONF%/*}" || return 1
+    printf '%s\n' '# From run_all.sh of system-maintenance: autorandr 1.15 can crash at boot.' \
+        '[Unit]' StartLimitIntervalSec=60 StartLimitBurst=8 '[Service]' Restart=on-failure RestartSec=5 |
+        as_root tee "$AUTORANDR_CONF" >/dev/null && as_root systemctl daemon-reload
+}
