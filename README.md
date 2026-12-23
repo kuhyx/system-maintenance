@@ -193,12 +193,12 @@ It works in these stages, in this order.
 - `packages` turns on `multilib`, brings the packages up to date and runs `pkgsync`.
   First it clears a `pacman` lock file that this boot did not make.
   Then it adds `DownloadUser = alpm` to `pacman.conf` when no such line is there.
-  With no such line, a `pacman-git` build gets a file and then hangs.
+  With none, a `pacman-git` build gets a file and then hangs.
   Next it brings the packages up to date, at most once a day.
   When that step fails, the stage installs no package.
+  Each step waits out a held `pacman` lock.
   The `setup/pins.conf` file lists the packages that must keep one version.
-  The script gets that version from `archive.archlinux.org`.
-  Then it tells `pacman` to hold the package.
+  The script gets that version from `archive.archlinux.org` and holds it.
   Each game repo needs `Godot 4.7.2`, so the file lists it.
 - `install` runs the script that sets each repo up on this PC.
   The `setup/repos.conf` file holds one line for each repo.

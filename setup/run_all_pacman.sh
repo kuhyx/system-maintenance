@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # What the packages stage of run_all.sh asks of pacman before it installs: no
-# lock file left by a power cut, downloads in a process of their own, and a
-# full upgrade. setup/run_all_stages.sh loads this file; it does nothing by
-# itself.
+# lock file left by a power cut, a wait for the lock of a pacman that runs,
+# downloads in a process of their own, and a full upgrade.
+# setup/run_all_stages.sh loads this file; it does nothing by itself.
 # shellcheck disable=SC2034,SC2154
 
 PACMAN_LOCK="${RUN_ALL_PACMAN_LOCK:-/var/lib/pacman/db.lck}"
@@ -18,6 +18,58 @@ lock_stale() {
     boot="$(awk '/^btime /{print $2}' /proc/stat)"
     made="$(stat -c %Y "$PACMAN_LOCK" 2>/dev/null)" || return 1
     [[ "$boot" =~ ^[0-9]+$ ]] && ((made < boot))
+}
+
+# The seconds one run waits for the lock of another pacman, and how many of
+# them are left. 1200: the upgrade of 581 packages on the Yoga held the lock
+# for 6 minutes.
+LOCK_WAIT="${RUN_ALL_LOCK_WAIT:-1200}"
+LOCK_LEFT="$LOCK_WAIT"
+
+# lock_wait: wait until no pacman holds the lock. A lock file made in this
+# boot belongs to a pacman that runs now, and a second pacman does not wait
+# for it: it fails at once. 1 when the lock is still held and the run has no
+# seconds left to wait.
+lock_wait() {
+    [[ -e "$PACMAN_LOCK" ]] || return 0
+    echo "another pacman holds $PACMAN_LOCK: this run waits for it, $LOCK_LEFT s more at most"
+    while [[ -e "$PACMAN_LOCK" ]]; do
+        ((LOCK_LEFT > 0)) || { echo "the lock is still held: this run waits no more"; return 1; }
+        sleep 5
+        LOCK_LEFT=$((LOCK_LEFT - 5))
+    done
+}
+
+# pac <arguments>: pacman as root, once the lock is free, and again when
+# another pacman took the lock first all the same. On the Yoga, 2026-12-23
+# 08:18: the hold of godot was the first pacman call as root after the boot,
+# the pacman wrapper of the PC started the PC's own upgrade inside that call,
+# the upgrade held the lock for 2 s, and the wrapper refused the install
+# ("Another pacman/pamac transaction is holding the database lock"). The lock
+# was gone again when the call came back, so the text of the refusal counts
+# as well as the lock file.
+pac() {
+    local seen rc
+    seen="$(mktemp)" || return 1
+    while :; do
+        rc=0
+        lock_wait || { rc=1; break; }
+        as_root pacman "$@" 2>&1 | tee "$seen" || rc=$?
+        ((rc)) || break
+        [[ -e "$PACMAN_LOCK" ]] || grep -qi 'lock database\|database lock' "$seen" || break
+        ((LOCK_LEFT > 0)) || break
+        echo "another pacman took the lock first: this run asks again"
+        sleep 5
+        LOCK_LEFT=$((LOCK_LEFT - 5))
+    done
+    rm -f -- "$seen"
+    return "$rc"
+}
+
+# lock_note: when the wait ran out, say why the steps above failed.
+lock_note() {
+    ((LOCK_LEFT > 0)) ||
+        say "  note     another pacman kept its lock ($PACMAN_LOCK) for the $LOCK_WAIT s this run waits: run this again when that one is done"
 }
 
 SYSUSERS_D="${RUN_ALL_SYSUSERS_D:-/etc/sysusers.d}"
@@ -86,7 +138,7 @@ upgrade_all() {
     local held
     held="$(held_names)"
     UPGRADE_BROKE=1
-    as_root pacman -Sy --needed --noconfirm archlinux-keyring || return 1
-    as_root pacman -Su --noconfirm ${held:+--ignore "$held"} || return 1
+    pac -Sy --needed --noconfirm archlinux-keyring || return 1
+    pac -Su --noconfirm ${held:+--ignore "$held"} || return 1
     UPGRADE_BROKE=0
 }

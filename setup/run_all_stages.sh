@@ -87,8 +87,8 @@ pin_ok() { [[ "$(pacman -Q "$1" 2>/dev/null)" == "$1 $2" ]] && pin_held "$1"; }
 pin_set() {
     local url="https://archive.archlinux.org/packages/${1:0:1}/$1/$1-$2"
     [[ "$(pacman -Q "$1" 2>/dev/null)" == "$1 $2" ]] ||
-        as_root pacman -U --noconfirm "$url-x86_64.pkg.tar.zst" ||
-        as_root pacman -U --noconfirm "$url-any.pkg.tar.zst" || return 1
+        pac -U --noconfirm "$url-x86_64.pkg.tar.zst" ||
+        pac -U --noconfirm "$url-any.pkg.tar.zst" || return 1
     pin_held "$1" || pin_hold "$1"
 }
 
@@ -99,8 +99,10 @@ stage_packages() {
     # Before the first download: without it a hook can wait for ever.
     step "pacman downloads as a user of its own" download_user_ok download_user_set
     # The list holds 32-bit packages (Steam, Wine): they live in multilib.
+    # pac, here and below: a pacman that runs now (the PC's own update after
+    # a boot) holds the lock, so each call waits for it and asks again.
     step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
-        'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'
+        'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && pac -Sy'
     # Before any install: after weeks off, the package lists on the PC name
     # files the mirrors no longer have (207 of 455 on the Yoga), and new
     # lists without an upgrade leave a new package on old libraries.
@@ -110,6 +112,7 @@ stage_packages() {
         need_reboot "the new kernel (the upgrade replaced the running one)"
     if ((UPGRADE_BROKE)); then
         say "  skip     the held packages and the package sync (they wait for the upgrade)"
+        lock_note
         return 0
     fi
     # Before the package sync: it installs only what is not there, so a held
@@ -125,9 +128,12 @@ stage_packages() {
     else
         say "  ...      first package sync (long on a new PC)"
         printf '\n##### %s package sync\n' "$(date +%T)" >>"$STATE/run.log"
+        # pkgsync starts nothing while the lock file is there.
+        lock_wait >>"$STATE/run.log" 2>&1 || true
         python3 "$SELF_REPO/bin/pkgsync.py" sync </dev/null >>"$STATE/run.log" 2>&1 ||
             say "  note     pkgsync reported problems: ~/.local/state/pkgsync/report.txt"
     fi
+    lock_note
     # After the sync: a timer that is turned on late starts a sync at once.
     step "pkgsync timer" 'systemctl --user is-enabled pkgsync.timer' "bash '$SELF_REPO/bin/install_pkgsync.sh'"
 }
