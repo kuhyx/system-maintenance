@@ -106,22 +106,23 @@ def in_conflict(out: str, group: list[str]) -> dict[str, str]:
 
 def install_batch(
     who: str, command: Callable[[list[str]], list[str]], names: list[str], runner: Run, report: list[str]
-) -> None:
+) -> list[str]:
     """Install `names`: all at once; a group that fails goes again without the
     names pacman does not know and those a package here is in conflict with,
     or else as two halves, down to the one name that is refused. One bad name
     in 256 costs 9 failed transactions, not 256. When each one fails it stops
-    at GIVE_UP of them."""
+    at GIVE_UP of them. Returns the names that were refused one by one."""
+    refused: list[str] = []
     groups = [names] if names else []
     failed, worked = 0, False
     while groups:
         left = sum(map(len, groups))
         if locked(who, f"{left} to install wait", report):
-            return
+            return refused
         if failed >= GIVE_UP and not worked:
             why = f"{failed} transactions failed and none worked, so the cause is not one name"
             report.append(f"{who}: FAILED {why}: {left} to install wait for the next sync")
-            return
+            return refused
         group = groups.pop(0)
         code, out = runner(command(group))
         if code == 0:
@@ -131,6 +132,7 @@ def install_batch(
         failed += 1
         said = {line.strip() for line in out.splitlines()}
         unknown = [n for n in group if NOT_FOUND + n in said]
+        refused += unknown
         report.extend(f"{who}: install {n}: FAILED not in the package repos" for n in unknown)
         taken = in_conflict(out, group)
         report.extend(f"{who}: {n}: left out, {taken[n]} is here and the two are in conflict" for n in sorted(taken))
@@ -138,7 +140,9 @@ def install_batch(
             rest = [n for n in group if n not in unknown and n not in taken]
             groups[:0] = [rest] if rest else []
         elif len(group) == 1:
+            refused += group
             report.append(f"{who}: install {group[0]}: FAILED " + out.strip()[-300:])
         else:
             half = len(group) // 2
             groups[:0] = [group[:half], group[half:]]
+    return refused

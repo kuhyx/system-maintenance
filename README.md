@@ -131,6 +131,7 @@ It asks `pacman` for all of them in one go.
 When that fails, it tries each half of the names.
 It splits a half that fails, down to the one name at fault.
 It leaves out a name that a package here has in its `provides`.
+A name from the AUR that failed waits three days for its next try.
 It starts nothing while the lock file of `pacman` is there.
 It skips a run while `yay` runs or that lock is from this boot.
 Else the list would get a name from a half-done job.

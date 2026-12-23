@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # bin/ is on sys.path when this runs as a script, as for the other tools here.
+import _pkgsync_refused
 from _pkgsync_install import Run, busy, install_batch, locked, unprovided
 from _pkgsync_read import (
     Specs,
@@ -224,10 +225,12 @@ def plan(local: Specs, listed: Specs, last: dict[str, list[str]] | None) -> Plan
 # ── doing it ─────────────────────────────────────────────────────────────────
 
 
-def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> None:
+def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> list[str]:
+    """Do what `p` says. Returns the names a pacman-like manager refused."""
+    refused: list[str] = []
     waiting = f"{len(p.install)} to install and {len(p.remove)} to remove wait"
     if manager.batch and (p.install or p.remove) and locked(manager.name, waiting, report):
-        return
+        return refused
     if manager.batch and p.install:
         names = sorted(p.install)
         if manager.name == "pacman":
@@ -238,7 +241,9 @@ def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> None:
                 names = [n for n in names if n not in installed]
         # One transaction for many names; _pkgsync_install says what it does when that fails.
         names = unprovided(manager.name, names, runner, report)
-        install_batch(manager.name, lambda group: [*manager.install(group[0], "")[:-1], *group], names, runner, report)
+        refused = install_batch(
+            manager.name, lambda group: [*manager.install(group[0], "")[:-1], *group], names, runner, report
+        )
     else:
         for name in sorted(p.install):
             if gone := missing_folder(p.install[name]):
@@ -254,6 +259,7 @@ def apply(manager: Manager, p: Plan, runner: Run, report: list[str]) -> None:
         else:
             verb = "removed" if code == 0 else "remove FAILED " + out.strip()[-300:]
         report.append(f"{manager.name}: {name}: {verb}")
+    return refused
 
 
 def git(*args: str) -> tuple[int, str]:
@@ -320,7 +326,8 @@ def _sync(runner: Run) -> int:
     if code != 0:
         time.sleep(30)
         code, out = git("pull", "-q", "--rebase", "--autostash")
-    if code != 0:
+    online = code == 0
+    if not online:
         report.append("git pull FAILED (syncing the local copy) " + out.strip()[-300:])
     if why := busy():  # right before the first read of this PC
         note = f"pkgsync: skipped, {why}: no list and no package was changed, the next sync tries again\n"
@@ -342,9 +349,15 @@ def _sync(runner: Run) -> int:
         plans.append((m, p))
     if changes:
         push_lists(f"pkgsync {socket.gethostname()}: {' '.join(changes)}", report)
+    refused_path = STATE_DIR / "refused.json"
     for m, p in plans:
-        apply(m, p, runner, report)
-        state[m.name] = {"local": sorted(local_specs(m, runner, patterns)), "listed": sorted(p.listed)}
+        refused, now = _pkgsync_refused.load(refused_path) if m.name == "aur" else {}, time.time()
+        _pkgsync_refused.hold_back(p.install, refused, now, report)
+        failed = apply(m, p, runner, report)
+        local = local_specs(m, runner, patterns)
+        if m.name == "aur":
+            _pkgsync_refused.save(refused_path, refused, failed if online else [], set(p.listed) - set(local), now)
+        state[m.name] = {"local": sorted(local), "listed": sorted(p.listed)}
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state, indent=1))
     (STATE_DIR / "report.txt").write_text("".join(f"pkgsync: {r}\n" for r in report))
