@@ -3,3 +3,6 @@ terms:
   timer:
     forms: [timer, timers]
     means: A timer starts a job at set times, like once an hour.
+names:
+  X: X draws each window on the screen.
+  Mesa: Mesa lets apps draw with the graphics card.

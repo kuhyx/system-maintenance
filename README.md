@@ -38,16 +38,17 @@ It saves the windows too, for a crash or a reboot.
 
 ## A bad Mesa build no longer leaves you with no screen
 
-The X server draws through Mesa (glamor on zink and NVK).
-A broken `mesa-git` build would stop X from starting.
-`x-guard.sh` checks X each time the display manager starts.
-When X works, it saves the Mesa packages as the last good set.
-When X fails after a Mesa change, it puts the last good set back.
-It first checks that the saved files still load.
-If they do not, or if there are none, it puts the repo Mesa back.
-Then it restarts the display manager and checks X once more.
-If X still fails, it opens Claude on `tty9` with a report of the logs.
-You see Claude on the screen, and it asks to fix X.
+X needs Mesa for each draw (`glamor` on `zink` and `NVK`).
+A bad `mesa-git` build would stop the X server.
+`x-guard.sh` checks X each time `lightdm` starts.
+When X works, the script saves the Mesa packages as the last good set.
+When X fails after a Mesa change, the script puts that set back.
+First it checks that the set still loads.
+If the set does not load, the script puts the repo Mesa back.
+It does the same when it has no saved set.
+Then the script starts `lightdm` once more and checks the X log.
+If X still fails, the script starts Claude on `tty9`.
+Claude reads the logs and finds the fault.
 
 ## A bad new kernel boots the old one instead
 
