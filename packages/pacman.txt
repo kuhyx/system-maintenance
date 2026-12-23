@@ -40,7 +40,6 @@ check
 checkbashisms
 chitose
 chromaprint
-chromium
 chrony
 chrpath
 composer
@@ -141,7 +140,6 @@ iftop
 imagemagick
 img2pdf
 inotify-tools
-intel-gpu-tools
 iw
 iwd
 jadx
@@ -266,7 +264,6 @@ openxr
 oxipng
 pacman
 pacman-contrib
-pandoc-cli
 passt
 pavucontrol-qt
 pcmanfm

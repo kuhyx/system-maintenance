@@ -10,6 +10,9 @@ lib32-mesa-git
 vulkan-radeon
 vulkan-intel
 vulkan-nouveau
+intel-gpu-tools
+# the browser: a PC has this one or ungoogled-chromium-bin (its pacman wrapper may refuse that one)
+chromium
 # CPU microcode and firmware
 *-ucode
 linux-firmware*
