@@ -1,4 +1,5 @@
-"""Pure part of session_resume: snapshot building and the restore plan.
+"""Pure part of session_resume: building the snapshot (the restore plan is in
+_session_resume_plan.py).
 
 No /proc, i3, D-Bus or process starts here (those are in session_resume.py),
 so the tests can feed it fixtures.
@@ -9,10 +10,8 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
-import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -30,9 +29,16 @@ BOOT_MAX_AGE = 24 * 3600
 BOOT_NOTE = ("The PC shut down or restarted (not planned) and this session was stopped "
              "mid-work. Continue where you left off; first check that what you had "
              "running (builds, servers, jobs) is still running.")
+# The night lockdown and away mode close the desktop on purpose: `close` saves
+# this file just before, the next login reopens it (kuhy, 2026-12-23).
+CLOSED_SNAPSHOT = STATE / "closed.json"
+CLOSED_MAX_AGE = 14 * 86400
+CLOSED_NOTE = ("The desktop was closed and this session was stopped mid-work; the PC kept "
+               "running. Continue where you left off.")
 
 
-def boot_skip(snap: dict | None, *, boot_time: float, planned: bool) -> str | None:
+def boot_skip(snap: dict | None, *, boot_time: float, planned: bool,
+              closed: bool = False) -> str | None:
     """Why a boot restore must not reopen SNAP (None: go ahead).
 
     Only a snapshot from before this boot counts: one taken since is a GPU-fault
@@ -40,6 +46,8 @@ def boot_skip(snap: dict | None, *, boot_time: float, planned: bool) -> str | No
     its own file (planned-reboot.sh after-boot)."""
     if planned:
         return "a planned reboot restores this boot"
+    if closed:
+        return "the desktop was closed on purpose; the login reopens it"
     if not snap:
         return "no snapshot from before this boot"
     if snap.get("taken", 0) >= boot_time:
@@ -66,16 +74,6 @@ class I3Window:
     wm_class: str
     title: str
     pid: int | None
-
-
-@dataclass
-class Step:
-    kind: str  # terminator | app | pyg
-    workspace: str | None
-    argv: list[str]
-    cwd: str | None = None
-    wait_class: str | None = None
-    payload: dict = field(default_factory=dict)
 
 
 # ---- snapshot (pure) -------------------------------------------------------
@@ -126,8 +124,18 @@ def terminal_shells(procs: dict[int, Proc]) -> dict[str, int]:
 
 
 def tab_entry(procs: dict[int, Proc], kids: dict[int, list[int]], shell: int,
-              sessions: dict[int, dict]) -> dict:
+              sessions: dict[int, dict], clients: dict[int, dict] | None = None) -> dict:
+    """CLIENTS: tmux client pid -> {"socket", "session", "pane"} (tmux_clients).
+
+    kuhy's `claude` runs in a tmux session that lives on when its window goes,
+    so such a tab only has to attach again."""
     for pid in [shell, *descendants(kids, shell)]:
+        at = (clients or {}).get(pid)
+        if at:
+            inner = tab_entry(procs, kids, at["pane"], sessions) if at["pane"] in procs else {}
+            return {"cwd": procs[shell].cwd, "claude": inner.get("claude"),
+                    "busy": inner.get("busy", False),
+                    "tmux": {"socket": at["socket"], "session": at["session"]}}
         s = sessions.get(pid)
         if s and s.get("kind") == "interactive" and s.get("entrypoint") != "sdk-cli":
             return {"cwd": s.get("cwd") or procs[pid].cwd, "claude": s.get("sessionId"),
@@ -137,9 +145,18 @@ def tab_entry(procs: dict[int, Proc], kids: dict[int, list[int]], shell: int,
 
 def split_cmdline(cmd: list[str], exists: Callable[[str], bool] = os.path.exists) -> list[str]:
     """Chromium-family browsers rewrite /proc/PID/cmdline as one string."""
-    if len(cmd) == 1 and " " in cmd[0] and not exists(cmd[0]):
-        return cmd[0].split(" ")
-    return cmd
+    if not (len(cmd) == 1 and " " in cmd[0] and not exists(cmd[0])):
+        return cmd
+    out: list[str] = []
+    for word in cmd[0].split(" "):
+        # "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost" is one
+        # argument: a word that is no flag, address or file belongs to the flag.
+        if (out and out[-1].startswith("--") and "=" in out[-1] and not word.startswith("-")
+                and "://" not in word and not word.startswith("/")):
+            out[-1] += f" {word}"
+        else:
+            out.append(word)
+    return out
 
 
 def transcript_busy(entries: list[dict]) -> bool:
@@ -155,21 +172,6 @@ def transcript_busy(entries: list[dict]) -> bool:
         texts = [b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
         return not any(t.startswith("[Request interrupted") for t in texts)
     return False
-
-
-def own_scope(argv: list[str], env: dict) -> list[str]:
-    """argv started in a systemd user scope of its own, when systemd-run is there.
-
-    restore runs as a user service (gpu-hang-recover, planned-reboot). When it
-    ends, systemd stops whatever is left in the service's cgroup: on
-    2026-12-07 22:06 that closed the Terminator windows restore had just
-    opened. A scope outside the service keeps them.
-    """
-    run = shutil.which("systemd-run")
-    if not run or not env.get("XDG_RUNTIME_DIR"):
-        return list(argv)
-    return [run, "--user", "--scope", "--collect", "--quiet",
-            f"--description=session-resume: {os.path.basename(argv[0])}", "--", *argv]
 
 
 def i3_windows(tree: dict, pid_of: Callable[[int], int | None]) -> list[I3Window]:
@@ -189,7 +191,8 @@ def i3_windows(tree: dict, pid_of: Callable[[int], int | None]) -> list[I3Window
 
 
 def build_snapshot(windows: list[I3Window], terms: dict[str, dict], procs: dict[int, Proc],
-                   sessions: dict[int, dict], *, now: float, i3_pid: int | None) -> dict:
+                   sessions: dict[int, dict], *, now: float, i3_pid: int | None,
+                   clients: dict[int, dict] | None = None, focused: str | None = None) -> dict:
     kids = children_of(procs)
     shells = terminal_shells(procs)
     out: list[dict] = []
@@ -201,7 +204,7 @@ def build_snapshot(windows: list[I3Window], terms: dict[str, dict], procs: dict[
         groups.setdefault(info["window"], []).append(uuid)
     free = [w for w in windows if w.wm_class == "Terminator"]
     for uuids in groups.values():
-        tabs = [tab_entry(procs, kids, shells[u], sessions) for u in uuids if u in shells]
+        tabs = [tab_entry(procs, kids, shells[u], sessions, clients) for u in uuids if u in shells]
         if not tabs:
             continue
         want = norm_title(terms[uuids[0]]["title"])
@@ -215,74 +218,23 @@ def build_snapshot(windows: list[I3Window], terms: dict[str, dict], procs: dict[
     if len(lost) == 1 and len(free) == 1:
         lost[0]["workspace"] = free[0].workspace
 
-    seen: set[int] = set()
+    seen: dict[int, dict] = {}
     for w in windows:
         if w.wm_class in SKIP_CLASSES or w.wm_class == "Terminator" or w.pid is None:
             continue
         p = procs.get(w.pid)
-        if p is None or w.pid in seen or p.cgroup.endswith(".service") or not p.cmdline:
+        if p is None or p.cgroup.endswith(".service") or not p.cmdline:
             continue
-        seen.add(w.pid)
-        out.append({"kind": "app", "workspace": w.workspace, "wm_class": w.wm_class,
-                    "cmdline": split_cmdline(p.cmdline), "cwd": p.cwd})
+        if w.pid in seen:  # one process, more windows: where each one was
+            seen[w.pid].setdefault("others", []).append({"title": w.title, "workspace": w.workspace})
+            continue
+        seen[w.pid] = {"kind": "app", "workspace": w.workspace, "wm_class": w.wm_class,
+                       "cmdline": split_cmdline(p.cmdline), "cwd": p.cwd, "pid": w.pid,
+                       "title": w.title}
+        out.append(seen[w.pid])
 
-    return {"taken": now, "i3_pid": i3_pid, "windows": out,
+    return {"taken": now, "i3_pid": i3_pid, "focused": focused, "windows": out,
             "pyg": any(w.wm_class == PYG_CLASS for w in windows)}
-
-
-# ---- restore (pure) --------------------------------------------------------
-
-
-def tab_command(tab: dict, shell: str, note: str = CONTINUE) -> str:
-    cd = f"cd {shlex.quote(tab['cwd'])} 2>/dev/null"
-    if not tab.get("claude"):
-        return f"{cd}; exec {shell} -i"
-    inner = f"claude --resume {shlex.quote(tab['claude'])}"
-    if tab.get("busy"):
-        inner += f" {shlex.quote(note)}"
-    return f"{cd}; {shell} -ic {shlex.quote(inner)}; exec {shell} -i"
-
-
-def terminator_json(win: dict, shell: str, note: str = CONTINUE) -> dict:
-    """A Terminator --config-json layout: one tab per saved terminal."""
-    tabs = win["tabs"]
-    label = lambda t: os.path.basename(t["cwd"].rstrip("/")) or t["cwd"]  # noqa: E731
-    if len(tabs) == 1:
-        return {"layout": {label(tabs[0]): [{"command": tab_command(tabs[0], shell, note)}]}}
-    return {"layout": {f"{i} {label(t)}": [{"command": tab_command(t, shell, note)}]
-                       for i, t in enumerate(tabs, 1)}}
-
-
-def merge_busy(old: dict | None, new: dict) -> dict:
-    """A Claude session busy in OLD stays busy in NEW (planned reboot, 2026-12-07:
-    a session told to wrap up may end its turn before the last snapshot, yet
-    it should still be told to go on after the reboot)."""
-    was = {t["claude"] for w in (old or {}).get("windows", []) if w.get("kind") == "terminator"
-           for t in w["tabs"] if t.get("claude") and t.get("busy")}
-    for w in new.get("windows", []):
-        for t in w.get("tabs", []) if w.get("kind") == "terminator" else []:
-            if t.get("claude") in was:
-                t["busy"] = True
-    return new
-
-
-def restore_plan(snap: dict, *, now: float, shell: str) -> list[Step]:
-    """A snapshot may carry its own "max_age" (s) and "note" for busy Claude
-    sessions (planned reboot); else MAX_AGE and CONTINUE (display restart)."""
-    if now - snap.get("taken", 0) > snap.get("max_age", MAX_AGE):
-        return []
-    note = snap.get("note", CONTINUE)
-    steps: list[Step] = []
-    for w in snap.get("windows", []):
-        if w["kind"] == "terminator":
-            steps.append(Step("terminator", w["workspace"], ["terminator"], wait_class="Terminator",
-                              payload=terminator_json(w, shell, note)))
-        elif w["kind"] == "app":
-            steps.append(Step("app", w["workspace"], w["cmdline"], cwd=w.get("cwd"),
-                              wait_class=w.get("wm_class")))
-    if snap.get("pyg"):
-        steps.append(Step("pyg", None, ["pacman-yay-gui"]))
-    return steps
 
 
 def save(snap: dict, path: Path = SNAPSHOT) -> None:

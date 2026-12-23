@@ -52,6 +52,9 @@ readonly ROOT_COPIES=(
 	"bin/session_resume.py:/usr/local/lib/session-resume/session_resume.py"
 	"bin/_session_resume_core.py:/usr/local/lib/session-resume/_session_resume_core.py"
 	"bin/_session_resume_unwarned.py:/usr/local/lib/session-resume/_session_resume_unwarned.py"
+	"bin/_session_resume_plan.py:/usr/local/lib/session-resume/_session_resume_plan.py"
+	"bin/_session_resume_io.py:/usr/local/lib/session-resume/_session_resume_io.py"
+	"bin/_session_resume_closed.py:/usr/local/lib/session-resume/_session_resume_closed.py"
 	"systemd/session-resume-snapshot.service:/etc/systemd/user/session-resume-snapshot.service"
 	"systemd/session-resume-boot-restore.service:/etc/systemd/user/session-resume-boot-restore.service"
 )

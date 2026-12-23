@@ -29,10 +29,18 @@ unit session-resume-boot-restore runs, once per boot:
   restore --boot   reopen the snapshot taken before this boot (<= 1 day old),
                    busy Claude sessions told the PC restarted; skipped when a
                    planned reboot owns the boot
+The night lockdown and away mode close the desktop on purpose, also while
+kuhy uses it (2026-12-23). Claude sessions in tmux work on; then:
+  close              just before: save closed.json, end the browsers cleanly
+  background         just after: a busy Claude session that ran outside tmux
+                     goes on in the board's tmux, with no window
+  restore --closed   at login (i3 config): reopen closed.json if it is there
+
 gpu-hang-recover runs `snapshot` just before the restart and `restore`
 (as a user unit) after the new login. The snapshot lives in
 ~/.local/state/session-resume/snapshot.json; `restore` ignores one older
-than MAX_AGE. The pure part is in _session_resume_core.py.
+than MAX_AGE. The pure part is in _session_resume_core.py (snapshot) and
+_session_resume_plan.py (restore); _session_resume_io.py reads the system.
 """
 
 from __future__ import annotations
@@ -40,7 +48,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -49,183 +56,23 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from _session_resume_unwarned import check_unwarned
-from _session_resume_core import (  # noqa: F401  (re-exported for the tests)
-    MAX_AGE,
-    STATE,
-    SNAPSHOT,
-    PYG_CLASS,
-    SKIP_CLASSES,
-    CONTINUE,
-    BOOT_SNAPSHOT,
+from _session_resume_closed import background, close
+from _session_resume_core import (
     BOOT_MAX_AGE,
     BOOT_NOTE,
+    BOOT_SNAPSHOT,
+    CLOSED_SNAPSHOT,
+    SNAPSHOT,
+    STATE,
     boot_skip,
-    Proc,
-    I3Window,
-    Step,
-    norm_title,
-    children_of,
-    descendants,
-    terminal_shells,
-    tab_entry,
-    split_cmdline,
-    transcript_busy,
-    own_scope,
     i3_windows,
-    build_snapshot,
-    tab_command,
-    terminator_json,
-    restore_plan,
-    merge_busy,
-    save,
     load,
+    norm_title,
+    save,
 )
-
-
-# ---- system I/O ------------------------------------------------------------
-
-
-def _run(argv: list[str], timeout: float = 5, env: dict | None = None) -> str | None:
-    try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return r.stdout if r.returncode == 0 else None
-
-
-def read_procs() -> dict[int, Proc]:
-    uid = os.getuid()
-    out: dict[int, Proc] = {}
-    for d in Path("/proc").iterdir():
-        if not d.name.isdigit():
-            continue
-        try:
-            if d.stat().st_uid != uid:
-                continue
-            stat = (d / "stat").read_text()
-            ppid = int(stat[stat.rindex(")") + 2:].split()[1])
-            cmd = [a for a in (d / "cmdline").read_bytes().decode(errors="replace").split("\0") if a]
-            env = (d / "environ").read_bytes().split(b"\0")
-            uuid = next((e[16:].decode() for e in env if e.startswith(b"TERMINATOR_UUID=")), "")
-            cg = (d / "cgroup").read_text().strip().split("::", 1)[-1]
-            cwd = os.readlink(d / "cwd")
-        except (OSError, ValueError, IndexError):
-            continue
-        out[int(d.name)] = Proc(int(d.name), ppid, cmd, cwd, uuid, cg)
-    return out
-
-
-def read_sessions() -> dict[int, dict]:
-    out: dict[int, dict] = {}
-    for f in (Path.home() / ".claude/sessions").glob("*.json"):
-        try:
-            s = json.loads(f.read_text())
-            out[int(s["pid"])] = s
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        # The session file says "busy" even when idle: ask the transcript.
-        s["status"] = "busy" if transcript_busy(read_transcript_tail(s.get("sessionId"))) else "idle"
-    return out
-
-
-def read_transcript_tail(session_id: str | None, size: int = 256 * 1024) -> list[dict]:
-    if not session_id:
-        return []
-    for f in (Path.home() / ".claude/projects").glob(f"*/{session_id}.jsonl"):
-        try:
-            with f.open("rb") as fh:
-                fh.seek(max(0, f.stat().st_size - size))
-                raw = fh.read().decode(errors="replace").splitlines()[1:]
-        except OSError:
-            return []
-        out = []
-        for line in raw:
-            try:
-                out.append(json.loads(line))
-            except ValueError:
-                continue
-        return out
-    return []
-
-
-def live_i3() -> tuple[str, int] | None:
-    """(socket, pid) of the running i3, newest first."""
-    d = Path(f"/run/user/{os.getuid()}/i3")
-    best: tuple[str, int] | None = None
-    for s in d.glob("ipc-socket.*"):
-        try:
-            pid = int(s.name.rsplit(".", 1)[1])
-            if Path(f"/proc/{pid}/comm").read_text().strip() != "i3":
-                continue
-        except (OSError, ValueError):
-            continue
-        if best is None or pid > best[1]:
-            best = (str(s), pid)
-    return best
-
-
-def x_env(i3_pid: int) -> dict[str, str]:
-    """This environment plus DISPLAY/XAUTHORITY of the running i3."""
-    env = dict(os.environ)
-    try:
-        for e in Path(f"/proc/{i3_pid}/environ").read_bytes().split(b"\0"):
-            k, _, v = e.decode(errors="replace").partition("=")
-            if k in ("DISPLAY", "XAUTHORITY"):
-                env[k] = v
-    except OSError:
-        pass
-    return env
-
-
-def i3_tree(sock: str) -> dict | None:
-    out = _run(["i3-msg", "-s", sock, "-t", "get_tree"])
-    try:
-        return json.loads(out) if out else None
-    except ValueError:
-        return None
-
-
-def window_pid(xid: int, env: dict) -> int | None:
-    out = _run(["xprop", "-id", str(xid), "_NET_WM_PID"], timeout=3, env=env) or ""
-    m = re.search(r"= (\d+)", out)
-    return int(m.group(1)) if m else None
-
-
-def terminator_terms() -> dict[str, dict]:
-    names = _run(["busctl", "--user", "list", "--no-legend", "--no-pager"]) or ""
-    out: dict[str, dict] = {}
-    for line in names.splitlines():
-        name = line.split()[0] if line.split() else ""
-        if not name.startswith("net.tenshu.Terminator2"):
-            continue
-
-        def call(method: str, *args: str) -> object:
-            argv = ["busctl", "--user", "--json=short", "call", name, "/net/tenshu/Terminator2",
-                    name, method]
-            if args:
-                argv += ["v", "s", *args]
-            try:
-                return json.loads(_run(argv) or "")["data"][0]
-            except (ValueError, KeyError, IndexError, TypeError):
-                return None
-
-        terminals = call("get_terminals")
-        for uuid in terminals if isinstance(terminals, list) else []:
-            out[uuid] = {"window": call("get_window", uuid) or uuid,
-                         "title": call("get_window_title", uuid) or ""}
-    return out
-
-
-def take_snapshot() -> dict | None:
-    i3 = live_i3()
-    tree = i3_tree(i3[0]) if i3 else None
-    if not i3 or tree is None:
-        return None  # keep the last good snapshot
-    env = x_env(i3[1])
-    wins = i3_windows(tree, lambda xid: window_pid(xid, env))
-    return build_snapshot(wins, terminator_terms(), read_procs(), read_sessions(),
-                          now=time.time(), i3_pid=i3[1])
+from _session_resume_io import boot_time, i3_tree, live_i3, read_sessions, run, take_snapshot, tmux_alive, x_env
+from _session_resume_plan import Step, merge_busy, own_scope, restore_plan, without_dead_tmux
+from _session_resume_unwarned import check_unwarned
 
 
 def _window_ids(sock: str, cls: str | None) -> set[int]:
@@ -234,9 +81,24 @@ def _window_ids(sock: str, cls: str | None) -> set[int]:
         if tree else set()
 
 
+def move_by_title(places: list[dict], cls: str | None, sock: str) -> None:
+    """Put the windows of one process back where each was, told apart by title."""
+    todo = [p for p in places if p["workspace"]]
+    for _ in range(20):
+        time.sleep(0.5)
+        for w in i3_windows(i3_tree(sock) or {}, lambda _x: None):
+            hit = next((p for p in todo if w.wm_class == cls
+                        and norm_title(p["title"]) == norm_title(w.title)), None)
+            if hit:
+                todo.remove(hit)
+                run(["i3-msg", "-s", sock, f"[id={w.xid}] move to workspace {hit['workspace']}"])
+        if not todo:
+            return
+
+
 def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> None:
     if step.workspace:
-        _run(["i3-msg", "-s", sock, "workspace", step.workspace])
+        run(["i3-msg", "-s", sock, "workspace", step.workspace])
     before = _window_ids(sock, step.wait_class)
     argv = list(step.argv)
     if step.kind == "terminator":
@@ -259,7 +121,9 @@ def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> No
         new = _window_ids(sock, step.wait_class) - before
         if new:
             if step.workspace:
-                _run(["i3-msg", "-s", sock, f"[id={min(new)}] move to workspace {step.workspace}"])
+                run(["i3-msg", "-s", sock, f"[id={min(new)}] move to workspace {step.workspace}"])
+            if step.payload.get("places"):
+                move_by_title(step.payload["places"], step.wait_class, sock)
             return
         time.sleep(0.5)
     log(f"no new {step.wait_class} window appeared")
@@ -282,12 +146,19 @@ def restore(log: Callable[[str], None], path: Path = SNAPSHOT) -> int:
         return 1
     time.sleep(5)  # let the i3 autostart settle first
     shell = os.environ.get("SHELL") or "/bin/bash"
+    without_dead_tmux(snap, tmux_alive, rebooted=snap.get("taken", 0) < boot_time())
     plan = restore_plan(snap, now=time.time(), shell=shell)
     if not plan:
         log("snapshot too old; nothing to restore")
     env = x_env(i3[1])
+    there = {w.wm_class for w in i3_windows(i3_tree(i3[0]) or {}, lambda _x: None)}
     for step in plan:
+        if step.kind == "app" and step.wait_class in there:
+            log(f"{step.wait_class} is open already (autostart)")
+            continue
         run_step(step, i3[0], env, log)
+    if snap.get("focused"):
+        run(["i3-msg", "-s", i3[0], "workspace", snap["focused"]])
     path.rename(path.with_suffix(".restored.json"))
     for f in STATE.glob("layout-*.json"):
         if time.time() - f.stat().st_mtime > 60:
@@ -296,14 +167,6 @@ def restore(log: Callable[[str], None], path: Path = SNAPSHOT) -> int:
 
 
 PLANNED_PENDING = Path("/var/lib/session-resume/reboot-pending")
-
-
-def boot_time() -> float:
-    """When this boot started (btime of /proc/stat)."""
-    for line in Path("/proc/stat").read_text().splitlines():
-        if line.startswith("btime "):
-            return float(line.split()[1])
-    raise OSError("no btime in /proc/stat")
 
 
 def boot_id() -> str:
@@ -343,7 +206,8 @@ def restore_boot(log: Callable[[str], None]) -> int:
     booted = boot_time()
     claim_boot_snapshot(booted)
     snap = load(BOOT_SNAPSHOT)
-    reason = boot_skip(snap, boot_time=booted, planned=planned_reboot(booted))
+    reason = boot_skip(snap, boot_time=booted, planned=planned_reboot(booted),
+                       closed=CLOSED_SNAPSHOT.exists())
     if reason:
         log(f"boot restore skipped: {reason}")
         if BOOT_SNAPSHOT.exists():
@@ -371,6 +235,10 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--snapshot", type=Path, default=SNAPSHOT)
     rp.add_argument("--boot", action="store_true",
                     help="at login: reopen the session a boot nobody planned ended (once per boot)")
+    rp.add_argument("--closed", action="store_true",
+                    help="at login: reopen the desktop that `close` saved, if there is one")
+    sub.add_parser("close", help="save the desktop, about to be closed on purpose")
+    sub.add_parser("background", help="after it closed: busy Claude sessions go on in tmux")
     up = sub.add_parser("unwarned")
     up.add_argument("--notice-id", required=True)
     up.add_argument("--grace", type=float, default=120)
@@ -381,6 +249,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "unwarned":
         return check_unwarned(a.notice_id, a.grace, read_sessions)
+    if a.cmd in ("close", "background"):
+        return (close if a.cmd == "close" else background)(log)
+    if a.cmd == "restore" and a.closed:
+        return restore(log, CLOSED_SNAPSHOT) if CLOSED_SNAPSHOT.exists() else 0
     if a.cmd == "restore":
         return restore_boot(log) if a.boot else restore(log, a.snapshot)
     while True:

@@ -80,7 +80,7 @@ install_everything() {
 	cp "$LIVE_REPO/systemd/system.conf.d/90-watchdog.conf" "$SYSROOT/etc/systemd/system.conf.d/"
 	mkdir -p "$SYSROOT/etc/pacman.d/hooks"
 	cp "$LIVE_REPO/pacman-hooks/linux-mainline-boot-tries.hook" "$SYSROOT/etc/pacman.d/hooks/"
-	cp "$LIVE_REPO/bin/session_resume.py" "$LIVE_REPO/bin/_session_resume_core.py" "$LIVE_REPO/bin/_session_resume_unwarned.py" \
+	cp "$LIVE_REPO"/bin/session_resume.py "$LIVE_REPO"/bin/_session_resume_*.py \
 		"$SYSROOT/usr/local/lib/session-resume/"
 	cp "$LIVE_REPO/systemd/session-resume-snapshot.service" \
 		"$LIVE_REPO/systemd/session-resume-boot-restore.service" "$SYSROOT/etc/systemd/user/"

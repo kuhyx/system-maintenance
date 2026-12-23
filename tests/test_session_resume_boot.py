@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import session_resume as sr
+from _session_resume_plan import restore_plan
 
 
 def busy_snap(busy: bool) -> dict:
@@ -46,7 +47,7 @@ def test_boot_restore_reopens_the_pre_boot_snapshot_with_the_boot_note(tmp_path:
     assert sr.main(["restore", "--boot"]) == 0
     assert seen["snap"]["note"] == sr.BOOT_NOTE and seen["snap"]["max_age"] == sr.BOOT_MAX_AGE
     assert not (tmp_path / "snapshot.json").exists()  # claimed: the new loop can't overwrite it
-    plan = sr.restore_plan(seen["snap"], now=5000.0, shell="/bin/zsh")
+    plan = restore_plan(seen["snap"], now=5000.0, shell="/bin/zsh")
     assert "not planned" in plan[0].payload["layout"]["1 p"][0]["command"]
 
 

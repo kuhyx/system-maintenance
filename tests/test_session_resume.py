@@ -14,17 +14,18 @@ import json
 from pathlib import Path
 
 import _session_resume_core as core
+import _session_resume_plan as plan_mod
 import session_resume as sr
 
 HOME = "/home/u"
 
 
 def proc(pid: int, ppid: int, cmd: list[str], cwd: str = HOME, *,
-         uuid: str = "", cgroup: str = "/user.slice/user-1000.slice/session-3.scope") -> sr.Proc:
-    return sr.Proc(pid=pid, ppid=ppid, cmdline=cmd, cwd=cwd, term_uuid=uuid, cgroup=cgroup)
+         uuid: str = "", cgroup: str = "/user.slice/user-1000.slice/session-3.scope") -> core.Proc:
+    return core.Proc(pid=pid, ppid=ppid, cmdline=cmd, cwd=cwd, term_uuid=uuid, cgroup=cgroup)
 
 
-def procs_fixture() -> dict[int, sr.Proc]:
+def procs_fixture() -> dict[int, core.Proc]:
     ps = [
         proc(100, 1, ["/usr/bin/python", "/usr/bin/terminator"]),
         # Window A, two tabs: a shell in ~/src/a, and Claude (busy) in ~/src/b.
@@ -58,18 +59,18 @@ TERMS = {
 }
 
 I3_WINDOWS = [
-    sr.I3Window(xid=11, workspace="4", wm_class="Terminator", title="◑ fix the build", pid=100),
-    sr.I3Window(xid=12, workspace="1", wm_class="Terminator", title="✳ Claude Code", pid=100),
-    sr.I3Window(xid=21, workspace="2", wm_class="helium", title="Inbox", pid=200),
-    sr.I3Window(xid=22, workspace="3", wm_class="helium", title="Docs", pid=200),
-    sr.I3Window(xid=31, workspace="5", wm_class="locker", title="Workout", pid=300),
-    sr.I3Window(xid=41, workspace="6", wm_class="pacman-yay-gui", title="Pacman", pid=400),
-    sr.I3Window(xid=51, workspace=None, wm_class="i3bar", title="i3bar", pid=None),
+    core.I3Window(xid=11, workspace="4", wm_class="Terminator", title="◑ fix the build", pid=100),
+    core.I3Window(xid=12, workspace="1", wm_class="Terminator", title="✳ Claude Code", pid=100),
+    core.I3Window(xid=21, workspace="2", wm_class="helium", title="Inbox", pid=200),
+    core.I3Window(xid=22, workspace="3", wm_class="helium", title="Docs", pid=200),
+    core.I3Window(xid=31, workspace="5", wm_class="locker", title="Workout", pid=300),
+    core.I3Window(xid=41, workspace="6", wm_class="pacman-yay-gui", title="Pacman", pid=400),
+    core.I3Window(xid=51, workspace=None, wm_class="i3bar", title="i3bar", pid=None),
 ]
 
 
 def snap() -> dict:
-    return sr.build_snapshot(I3_WINDOWS, TERMS, procs_fixture(), SESSIONS, now=1000.0, i3_pid=77)
+    return core.build_snapshot(I3_WINDOWS, TERMS, procs_fixture(), SESSIONS, now=1000.0, i3_pid=77)
 
 
 def test_terminator_windows_keep_their_workspace_and_tabs() -> None:
@@ -88,25 +89,26 @@ def test_orphan_with_the_tab_uuid_does_not_hide_the_tab_shell() -> None:
     # lower pid than the tab's shell, made the tab look like it had no Claude.
     ps = procs_fixture()
     ps[50] = proc(50, 1, ["Xvfb", ":96"], "/home/u/src/b", uuid="urn:uuid:t2")
-    s = sr.build_snapshot(I3_WINDOWS, TERMS, ps, SESSIONS, now=0.0, i3_pid=1)
+    s = core.build_snapshot(I3_WINDOWS, TERMS, ps, SESSIONS, now=0.0, i3_pid=1)
     tabs = [t for w in s["windows"] if w["kind"] == "terminator" for t in w["tabs"]]
     assert {"cwd": "/home/u/src/b", "claude": "sid-b", "busy": True} in tabs
 
 
 def test_orphan_alone_still_counts_as_the_tab() -> None:
     ps = {50: proc(50, 1, ["Xvfb", ":96"], "/home/u/src/x", uuid="urn:uuid:t9")}
-    assert sr.terminal_shells(ps) == {"urn:uuid:t9": 50}
+    assert core.terminal_shells(ps) == {"urn:uuid:t9": 50}
 
 
 def test_spinner_glyphs_do_not_break_the_title_match() -> None:
-    assert sr.norm_title("◐ fix the build") == sr.norm_title("◑ fix the build")
-    assert sr.norm_title("✳ Claude Code") == "claude code"
+    assert core.norm_title("◐ fix the build") == core.norm_title("◑ fix the build")
+    assert core.norm_title("✳ Claude Code") == "claude code"
 
 
 def test_apps_once_per_process_and_not_unit_managed() -> None:
     apps = [w for w in snap()["windows"] if w["kind"] == "app"]
     assert apps == [{"kind": "app", "workspace": "2", "wm_class": "helium",
-                     "cmdline": ["/usr/lib/helium/helium", "--flag"], "cwd": HOME}]
+                     "cmdline": ["/usr/lib/helium/helium", "--flag"], "cwd": HOME, "pid": 200,
+                     "title": "Inbox", "others": [{"title": "Docs", "workspace": "3"}]}]
 
 
 def test_pacman_yay_gui_window_is_reopened_through_its_launcher() -> None:
@@ -122,34 +124,34 @@ def test_snapshot_records_time_and_i3() -> None:
 
 def test_terminator_window_with_unknown_title_still_restores() -> None:
     terms = {"urn:uuid:t1": {"window": "urn:uuid:wZ", "title": "renamed"}}
-    s = sr.build_snapshot(I3_WINDOWS, terms, procs_fixture(), SESSIONS, now=0.0, i3_pid=1)
+    s = core.build_snapshot(I3_WINDOWS, terms, procs_fixture(), SESSIONS, now=0.0, i3_pid=1)
     wins = [w for w in s["windows"] if w["kind"] == "terminator"]
     assert wins == [{"kind": "terminator", "workspace": None,
                      "tabs": [{"cwd": "/home/u/src/a", "claude": None, "busy": False}]}]
 
 
 def test_tab_command_plain_shell_keeps_the_folder() -> None:
-    cmd = sr.tab_command({"cwd": "/home/u/my dir", "claude": None, "busy": False}, "/usr/bin/zsh")
+    cmd = plan_mod.tab_command({"cwd": "/home/u/my dir", "claude": None, "busy": False}, "/usr/bin/zsh")
     assert cmd == "cd '/home/u/my dir' 2>/dev/null; exec /usr/bin/zsh -i"
 
 
 def test_tab_command_resumes_claude_through_the_interactive_shell() -> None:
     # `claude` is a zsh function adding kuhy's flags: run it via zsh -i.
-    idle = sr.tab_command({"cwd": "/p", "claude": "sid", "busy": False}, "/usr/bin/zsh")
+    idle = plan_mod.tab_command({"cwd": "/p", "claude": "sid", "busy": False}, "/usr/bin/zsh")
     assert idle == "cd /p 2>/dev/null; /usr/bin/zsh -ic 'claude --resume sid'; exec /usr/bin/zsh -i"
 
 
 def test_busy_claude_is_told_to_continue() -> None:
-    busy = sr.tab_command({"cwd": "/p", "claude": "sid", "busy": True}, "/usr/bin/zsh")
+    busy = plan_mod.tab_command({"cwd": "/p", "claude": "sid", "busy": True}, "/usr/bin/zsh")
     assert "claude --resume sid" in busy
     assert "continue" in busy.lower()
 
 
 def test_terminator_json_one_tab_and_many() -> None:
-    one = sr.terminator_json({"tabs": [{"cwd": "/p", "claude": None, "busy": False}]}, "/bin/zsh")
+    one = plan_mod.terminator_json({"tabs": [{"cwd": "/p", "claude": None, "busy": False}]}, "/bin/zsh")
     assert list(one["layout"]) == ["p"]
     assert one["layout"]["p"] == [{"command": "cd /p 2>/dev/null; exec /bin/zsh -i"}]
-    many = sr.terminator_json({"tabs": [
+    many = plan_mod.terminator_json({"tabs": [
         {"cwd": "/a/x", "claude": None, "busy": False},
         {"cwd": "/b/x", "claude": None, "busy": False},
     ]}, "/bin/zsh")
@@ -157,15 +159,15 @@ def test_terminator_json_one_tab_and_many() -> None:
 
 
 def test_restore_plan_order_and_pyg_last() -> None:
-    plan = sr.restore_plan(snap(), now=1060.0, shell="/bin/zsh")
+    plan = plan_mod.restore_plan(snap(), now=1060.0, shell="/bin/zsh")
     kinds = [(s.kind, s.workspace) for s in plan]
     assert kinds == [("terminator", "4"), ("terminator", "1"), ("app", "2"), ("pyg", None)]
-    assert plan[2].argv == ["/usr/lib/helium/helium", "--flag"]
+    assert plan[2].argv == ["/usr/lib/helium/helium", "--restore-last-session", "--flag"]
     assert plan[0].wait_class == "Terminator"
 
 
 def test_old_snapshot_restores_nothing() -> None:
-    assert sr.restore_plan(snap(), now=1000.0 + sr.MAX_AGE + 1, shell="/bin/zsh") == []
+    assert plan_mod.restore_plan(snap(), now=1000.0 + core.MAX_AGE + 1, shell="/bin/zsh") == []
 
 
 def test_save_is_atomic_and_load_reads_it(tmp_path: Path) -> None:
@@ -184,24 +186,24 @@ def test_i3_windows_from_tree() -> None:
          "floating_nodes": [{"nodes": [
              {"window": 6, "name": "f", "window_properties": {"class": "mpv"}, "nodes": []}]}]},
     ]}]}
-    got = sr.i3_windows(tree, pid_of=lambda xid: xid * 10)
-    assert got == [sr.I3Window(5, "3", "Terminator", "t", 50), sr.I3Window(6, "3", "mpv", "f", 60)]
+    got = core.i3_windows(tree, pid_of=lambda xid: xid * 10)
+    assert got == [core.I3Window(5, "3", "Terminator", "t", 50), core.I3Window(6, "3", "mpv", "f", 60)]
 
 
 def test_chromium_style_joined_cmdline_is_split() -> None:
     # Chromium-family browsers rewrite /proc/PID/cmdline as one string.
     joined = ["/opt/helium-browser-bin/helium --password-store=basic --load-extension=a,b"]
-    assert sr.split_cmdline(joined, exists=lambda p: p == "/opt/helium-browser-bin/helium") == [
+    assert core.split_cmdline(joined, exists=lambda p: p == "/opt/helium-browser-bin/helium") == [
         "/opt/helium-browser-bin/helium", "--password-store=basic", "--load-extension=a,b"]
     real = ["/opt/My App/app"]
-    assert sr.split_cmdline(real, exists=lambda p: p == "/opt/My App/app") == real
+    assert core.split_cmdline(real, exists=lambda p: p == "/opt/My App/app") == real
 
 
 def test_lone_leftover_terminator_window_pairs_despite_a_new_title() -> None:
     # The D-Bus title was read a moment apart from i3's: "./run.sh" vs the prompt.
     terms = {"urn:uuid:t1": {"window": "urn:uuid:wZ", "title": "./run.sh"}}
-    wins = [sr.I3Window(9, "4", "Terminator", "kuhy@archlinux:~", 100)]
-    s = sr.build_snapshot(wins, terms, procs_fixture(), SESSIONS, now=0.0, i3_pid=1)
+    wins = [core.I3Window(9, "4", "Terminator", "kuhy@archlinux:~", 100)]
+    s = core.build_snapshot(wins, terms, procs_fixture(), SESSIONS, now=0.0, i3_pid=1)
     assert s["windows"][0]["workspace"] == "4"
 
 
@@ -219,12 +221,12 @@ def test_transcript_busy_states() -> None:
     prompt = entry("user", "do the thing")
     stop = entry("user", [{"type": "text", "text": "[Request interrupted by user]"}])
     meta = {"type": "system", "subtype": "turn_duration"}
-    assert sr.transcript_busy([prompt, tool_use]) is True
-    assert sr.transcript_busy([tool_use, tool_res]) is True
-    assert sr.transcript_busy([tool_res, done, meta]) is False
-    assert sr.transcript_busy([done, prompt]) is True
-    assert sr.transcript_busy([tool_use, stop]) is False
-    assert sr.transcript_busy([]) is False
+    assert core.transcript_busy([prompt, tool_use]) is True
+    assert core.transcript_busy([tool_use, tool_res]) is True
+    assert core.transcript_busy([tool_res, done, meta]) is False
+    assert core.transcript_busy([done, prompt]) is True
+    assert core.transcript_busy([tool_use, stop]) is False
+    assert core.transcript_busy([]) is False
 
 
 def busy_snap(busy: bool) -> dict:
@@ -237,19 +239,19 @@ def test_planned_reboot_snapshot_carries_its_note_and_age() -> None:
     # 2026-12-07: a planned reboot (with boot tries) can take longer than
     # MAX_AGE, and busy sessions are told about the reboot, not a GPU fault.
     s = busy_snap(True) | {"note": "PC rebooted; go on", "max_age": 6 * 3600}
-    plan = sr.restore_plan(s, now=1000.0 + 3 * 3600, shell="/bin/zsh")
+    plan = plan_mod.restore_plan(s, now=1000.0 + 3 * 3600, shell="/bin/zsh")
     cmd = plan[0].payload["layout"]["1 p"][0]["command"]
     assert "PC rebooted; go on" in cmd
     assert "GPU fault" not in cmd
-    assert sr.restore_plan(s, now=1000.0 + 7 * 3600, shell="/bin/zsh") == []
+    assert plan_mod.restore_plan(s, now=1000.0 + 7 * 3600, shell="/bin/zsh") == []
 
 
 def test_merge_busy_keeps_a_session_busy_that_wrapped_up() -> None:
-    merged = sr.merge_busy(busy_snap(True), busy_snap(False))
+    merged = plan_mod.merge_busy(busy_snap(True), busy_snap(False))
     tabs = merged["windows"][0]["tabs"]
     assert tabs[0]["busy"] is True
     assert tabs[1]["busy"] is False
-    assert sr.merge_busy(None, busy_snap(False))["windows"][0]["tabs"][0]["busy"] is False
+    assert plan_mod.merge_busy(None, busy_snap(False))["windows"][0]["tabs"][0]["busy"] is False
 
 
 def test_cli_snapshot_out_note_merge_and_restore_path(tmp_path: Path, monkeypatch) -> None:
@@ -273,10 +275,10 @@ def test_restored_program_gets_its_own_scope(tmp_path: Path, monkeypatch) -> Non
     # Each program now starts in a scope of its own, outside the service.
     started = []
     monkeypatch.setattr(sr.subprocess, "Popen", lambda argv, **kw: started.append(argv))
-    monkeypatch.setattr(sr, "_run", lambda *a, **k: "")
+    monkeypatch.setattr(sr, "run", lambda *a, **k: "")
     monkeypatch.setattr(sr, "_window_ids", lambda *a: set())
-    monkeypatch.setattr(core.shutil, "which", lambda name: "/usr/bin/" + name)
-    step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
+    monkeypatch.setattr(plan_mod.shutil, "which", lambda name: "/usr/bin/" + name)
+    step = plan_mod.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
     sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
     assert started[0][:4] == ["/usr/bin/systemd-run", "--user", "--scope", "--collect"]
     assert started[0][-2:] == ["--", "librewolf"]
@@ -286,7 +288,7 @@ def test_without_systemd_run_the_program_starts_directly(tmp_path: Path, monkeyp
     started = []
     monkeypatch.setattr(sr.subprocess, "Popen", lambda argv, **kw: started.append(argv))
     monkeypatch.setattr(sr, "_window_ids", lambda *a: set())
-    monkeypatch.setattr(core.shutil, "which", lambda name: None)
-    step = sr.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
+    monkeypatch.setattr(plan_mod.shutil, "which", lambda name: None)
+    step = plan_mod.Step(kind="app", workspace=None, argv=["librewolf"], cwd=str(tmp_path))
     sr.run_step(step, "sock", {"XDG_RUNTIME_DIR": "/run/user/1000"}, lambda _m: None)
     assert started == [["librewolf"]]

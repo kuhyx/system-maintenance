@@ -1,0 +1,138 @@
+"""Pure part of session_resume: from a snapshot to the commands that reopen it."""
+
+from __future__ import annotations
+
+import os
+import shlex
+import shutil
+from dataclasses import dataclass, field
+from typing import Callable
+
+from _session_resume_core import CONTINUE, MAX_AGE
+
+CHROMIUMS = ("chrom", "helium", "brave", "vivaldi", "thorium", "edge")
+
+
+@dataclass
+class Step:
+    kind: str  # terminator | app | pyg
+    workspace: str | None
+    argv: list[str]
+    cwd: str | None = None
+    wait_class: str | None = None
+    payload: dict = field(default_factory=dict)
+
+
+def is_chromium(cmd: list[str]) -> bool:
+    return bool(cmd) and any(n in os.path.basename(cmd[0]).lower() for n in CHROMIUMS)
+
+
+def reopen_cmdline(cmd: list[str]) -> list[str]:
+    """CMD, and a Chromium-family browser told to bring its last tabs back.
+
+    Not for an --app=URL window: that one names its page itself."""
+    flag = "--restore-last-session"
+    if not is_chromium(cmd) or flag in cmd or any(a.startswith("--app=") for a in cmd):
+        return cmd
+    return [cmd[0], flag, *cmd[1:]]
+
+
+def own_scope(argv: list[str], env: dict) -> list[str]:
+    """argv started in a systemd user scope of its own, when systemd-run is there.
+
+    restore runs as a user service (gpu-hang-recover, planned-reboot). When it
+    ends, systemd stops whatever is left in the service's cgroup: on
+    2026-12-07 22:06 that closed the Terminator windows restore had just
+    opened. A scope outside the service keeps them.
+    """
+    run = shutil.which("systemd-run")
+    if not run or not env.get("XDG_RUNTIME_DIR"):
+        return list(argv)
+    return [run, "--user", "--scope", "--collect", "--quiet",
+            f"--description=session-resume: {os.path.basename(argv[0])}", "--", *argv]
+
+
+def tab_command(tab: dict, shell: str, note: str = CONTINUE) -> str:
+    cd = f"cd {shlex.quote(tab['cwd'])} 2>/dev/null"
+    if tab.get("tmux"):
+        at = tab["tmux"]
+        # "=name:" is the exact session (tmux 3.8 takes a bare "=name" for a window).
+        return (f"{cd}; tmux -S {shlex.quote(at['socket'])} attach-session -t "
+                f"{shlex.quote('=' + at['session'] + ':')}; exec {shell} -i")
+    if not tab.get("claude"):
+        return f"{cd}; exec {shell} -i"
+    inner = f"claude --resume {shlex.quote(tab['claude'])}"
+    if tab.get("busy"):
+        inner += f" {shlex.quote(note)}"
+    return f"{cd}; {shell} -ic {shlex.quote(inner)}; exec {shell} -i"
+
+
+def terminator_json(win: dict, shell: str, note: str = CONTINUE) -> dict:
+    """A Terminator --config-json layout: one tab per saved terminal."""
+    tabs = win["tabs"]
+    label = lambda t: os.path.basename(t["cwd"].rstrip("/")) or t["cwd"]  # noqa: E731
+    if len(tabs) == 1:
+        return {"layout": {label(tabs[0]): [{"command": tab_command(tabs[0], shell, note)}]}}
+    return {"layout": {f"{i} {label(t)}": [{"command": tab_command(t, shell, note)}]
+                       for i, t in enumerate(tabs, 1)}}
+
+
+def merge_busy(old: dict | None, new: dict) -> dict:
+    """A Claude session busy in OLD stays busy in NEW (planned reboot, 2026-12-07:
+    a session told to wrap up may end its turn before the last snapshot, yet
+    it should still be told to go on after the reboot)."""
+    was = {t["claude"] for w in (old or {}).get("windows", []) if w.get("kind") == "terminator"
+           for t in w["tabs"] if t.get("claude") and t.get("busy")}
+    for w in new.get("windows", []):
+        for t in w.get("tabs", []) if w.get("kind") == "terminator" else []:
+            if t.get("claude") in was:
+                t["busy"] = True
+    return new
+
+
+def restore_plan(snap: dict, *, now: float, shell: str) -> list[Step]:
+    """A snapshot may carry its own "max_age" (s) and "note" for busy Claude
+    sessions (planned reboot); else MAX_AGE and CONTINUE (display restart)."""
+    if now - snap.get("taken", 0) > snap.get("max_age", MAX_AGE):
+        return []
+    note = snap.get("note", CONTINUE)
+    steps: list[Step] = []
+    for w in snap.get("windows", []):
+        if w["kind"] == "terminator":
+            steps.append(Step("terminator", w["workspace"], ["terminator"], wait_class="Terminator",
+                              payload=terminator_json(w, shell, note)))
+        elif w["kind"] == "app":
+            places = [{"title": w.get("title", ""), "workspace": w["workspace"]}, *w.get("others", [])]
+            steps.append(Step("app", w["workspace"], reopen_cmdline(w["cmdline"]), cwd=w.get("cwd"),
+                              wait_class=w.get("wm_class"),
+                              payload={"places": places} if w.get("others") else {}))
+    if snap.get("pyg"):
+        steps.append(Step("pyg", None, ["pacman-yay-gui"]))
+    return steps
+
+
+def without_dead_tmux(snap: dict, alive: Callable[[str, str], bool], *, rebooted: bool) -> dict:
+    """SNAP with the tabs whose tmux session is gone turned into plain ones.
+
+    Same boot: such a tab reopens its Claude conversation. After a reboot
+    cc_revive.py brings those sessions back itself, so the tab is a shell."""
+    for w in snap.get("windows", []):
+        for t in w.get("tabs", []):
+            at = t.get("tmux")
+            if at and not alive(at["socket"], at["session"]):
+                del t["tmux"]
+                t["busy"] = False
+                if rebooted:
+                    t["claude"] = None
+    return snap
+
+
+def background_command(tab: dict, note: str) -> list[str]:
+    """tab's Claude session, resumed in the board's tmux with no window (the
+    same shape as cc_revive.py `detached`): it goes on while the desktop is closed."""
+    line = f"claude --resume {shlex.quote(tab['claude'])} {shlex.quote(note)}"
+    run = (f"systemd-run --user --scope --quiet --collect --slice=app.slice -- "
+           f"zsh -ic {shlex.quote(line)}")
+    at = tab["tmux"]
+    return ["tmux", "-S", at["socket"], "new-session", "-d", "-s", at["session"],
+            "-x", "200", "-y", "50", "-c", tab["cwd"], "-e", "CC_TMUX_WRAPPED=1", run]
