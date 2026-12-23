@@ -144,3 +144,27 @@ upgrade_all() {
     pac -Su --noconfirm ${held:+--ignore "$held"} || return 1
     UPGRADE_BROKE=0
 }
+
+# yay_serial_ok: yay clones one AUR repo at a time. Its default is many at
+# once, and the AUR server resets those: on the EliteBook, 2026-12-23, 56 of
+# 143 clones ended in "Connection reset by peer", so yay installed none of
+# them. yay has no option for it, only this key of its config file.
+YAY_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/yay/config.json"
+yay_serial_ok() {
+    python3 -c 'import json, sys
+sys.exit(json.load(open(sys.argv[1])).get("maxconcurrentdownloads") != 1)' "$YAY_CONF" 2>/dev/null
+}
+
+# yay_serial_set: write the key and keep the others. A file that is not JSON
+# stays as it is, and the step fails.
+yay_serial_set() {
+    mkdir -p "$(dirname "$YAY_CONF")"
+    python3 -c 'import json, os, sys
+path = sys.argv[1]
+conf = json.load(open(path)) if os.path.exists(path) and os.path.getsize(path) else {}
+conf["maxconcurrentdownloads"] = 1
+with open(path + ".new", "w") as f:
+    json.dump(conf, f, indent="\t")
+    f.write("\n")
+os.replace(path + ".new", path)' "$YAY_CONF"
+}

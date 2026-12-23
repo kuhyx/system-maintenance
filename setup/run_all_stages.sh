@@ -121,6 +121,7 @@ stage_packages() {
         [[ -n "$name" && "$name" != \#* ]] || continue
         step "$name held at $version" "pin_ok '$name' '$version'" "pin_set '$name' '$version'"
     done 3< <(setup_file pins.conf 2>/dev/null)
+    step "yay fetches one AUR repo at a time" yay_serial_ok yay_serial_set
     if ((DRY)) && [[ ! -r "$SELF_REPO/bin/pkgsync.py" ]]; then
         N_MISSING=$((N_MISSING + 1)); say "  missing  first package sync (its package lists come with the repos)"
     elif ((DRY)); then
