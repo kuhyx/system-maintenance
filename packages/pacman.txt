@@ -265,6 +265,7 @@ openxr
 oxipng
 pacman
 pacman-contrib
+pandoc-cli
 passt
 pavucontrol-qt
 pcmanfm
@@ -321,6 +322,7 @@ python-pipenv
 python-pipx
 python-pyaml
 python-pygame
+python-pynacl
 python-pyparsing
 python-pytest-timeout
 python-pyvips
