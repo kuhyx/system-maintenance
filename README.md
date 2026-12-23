@@ -32,8 +32,7 @@ It turns on a one-time auto login and restarts the display manager.
 After the new login it turns the auto login off again.
 Then `session_resume.py` opens the windows again on their workspaces.
 Each terminal comes back in its folder.
-So does its Claude session.
-One that was at work gets a note to go on.
+So does its Claude session, with a note to go on.
 A user unit, `session-resume-snapshot`, saves the windows each minute too.
 So a fault that stops `i3` still leaves a fresh list.
 The night lockdown saves them too, and the next login opens them.
