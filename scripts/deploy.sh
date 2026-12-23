@@ -16,9 +16,11 @@
 #
 # Usage:  scripts/deploy.sh           # pull --ff-only, refresh, health check
 #         scripts/deploy.sh --check   # health check only (fetch, no pull/install)
+#         scripts/deploy.sh --check-root   # only: the root files equal the repo
 #
 # Exit 0 only when the checkout is at its upstream, every installed file
-# matches and every timer/monitor is enabled and active.
+# matches and every timer/monitor is enabled and active. --check-root asks
+# less: it reads files, no git and no systemctl (setup/repos.conf uses it).
 # ============================================================================
 
 set -euo pipefail
@@ -153,6 +155,18 @@ check_units() {
 }
 
 main() {
+	# --check-root: only the root files. run_all.sh asks this on a PC that may
+	# have no desktop session yet, where the unit checks below can not pass.
+	if [[ ${1:-} == --check-root ]]; then
+		check_root_files
+		if ((${#problems[@]})); then
+			printf 'root files differ from the repo:\n' >&2
+			printf '  - %s\n' "${problems[@]}" >&2
+			exit 1
+		fi
+		echo "root files equal the repo"
+		return 0
+	fi
 	if [[ ${1:-} != --check ]]; then
 		update_checkout
 		refresh_home_tidy
