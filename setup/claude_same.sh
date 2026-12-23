@@ -16,6 +16,14 @@
 #    newer ones in git.
 # 3. What the installer changed in a file that is in git goes back.
 # 4. The copies it adds are hidden from git here, so that no push takes them.
+# 5. The settings name /var/disktmp as the temp folder: without it Claude does
+#    not start at all.
+# 6. ~/.claude gets its git hooks, and Claude the two MCP servers of the main
+#    PC that live in ~/.claude.json, which is not in git.
+# 7. ruff, which the hooks call.
+#
+# Signing in stays with the owner: `claude auth login`, once per PC. A copy of
+# the main PC's sign-in would sign one of the two out.
 # ============================================================================
 
 set -euo pipefail
@@ -52,3 +60,27 @@ for file in claude_setup/files/cc_{strip,guard}*.py; do
         grep -qxF -- "$line" "$hidden" 2>/dev/null || echo "$line" >>"$hidden"
     done
 done
+
+settings="$HOME/.claude/settings.json"
+if grep -q '"/var/disktmp"' "$settings" && [[ ! -d /var/disktmp || ! -f /etc/tmpfiles.d/disktmp.conf ]]; then
+    echo 'D /var/disktmp 1777 root root 10d' | sudo tee /etc/tmpfiles.d/disktmp.conf >/dev/null
+    sudo systemd-tmpfiles --create /etc/tmpfiles.d/disktmp.conf
+fi
+
+if [[ -f "$HOME/.claude/.pre-commit-config.yaml" ]]; then
+    (cd "$HOME/.claude" && pre-commit install --hook-type pre-commit --hook-type commit-msg >/dev/null)
+fi
+
+# has_server <name>: Claude knows this MCP server for each folder.
+has_server() {
+    python3 -c 'import json, sys; sys.exit(sys.argv[2] not in json.load(open(sys.argv[1])).get("mcpServers", {}))' \
+        "$HOME/.claude.json" "$1" 2>/dev/null
+}
+peer=../todoImplementer/mcp/setup_mcp.sh
+if [[ -f "$peer" ]] && ! has_server peer; then
+    bash "$peer" >/dev/null
+    claude mcp add --scope user peer -- "$HOME/.venvs/todoimpl-mcp/bin/python" -m todoimpl_mcp.peer_server
+fi
+has_server infakt || claude mcp add --scope user --transport http infakt https://mcp.infakt.pl/mcp
+
+command -v ruff >/dev/null || uv tool install --quiet ruff

@@ -9,7 +9,8 @@ fail() { echo "FAIL: $1" >&2; exit 1; }
 
 mkdir -p "$T/kuchy/.claude/scripts" "$T/bin" "$T/lens/claude_setup/files"
 printf '#!/bin/sh\nexec "$@"\n' >"$T/bin/sudo"
-printf '#!/bin/sh\n' >"$T/bin/claude"
+printf '#!/bin/sh\necho "$*" >>"$HOME/claude_calls"\n' >"$T/bin/claude"
+printf '#!/bin/sh\n' >"$T/bin/ruff"
 touch "$T/lens/claude_setup/files/cc_strip_ctl.py" "$T/lens/claude_setup/files/cc_asks.py"
 cat >"$T/lens/cc-token-lens" <<'X'
 #!/bin/sh
@@ -33,6 +34,9 @@ run; run
 [[ "$(cat "$T/kuchy/.claude/own")" == "work of the owner" ]] || fail "the owner's change is gone"
 grep -q -- "--skip continue" "$T/kuchy/args" || fail "the files that ~/.claude has in git are not left out"
 [[ "$(grep -c cc_strip_ctl "$T/kuchy/.claude/.git/info/exclude")" == 2 ]] || fail "a second run adds lines again"
+grep -q "mcp add .*infakt" "$T/kuchy/claude_calls" || fail "the MCP server of the main PC is not added"
+rm "$T/kuchy/claude_calls"; echo '{"mcpServers": {"infakt": {}}}' >"$T/kuchy/.claude.json"; run
+[[ ! -e "$T/kuchy/claude_calls" ]] || fail "adds an MCP server that is there"
 rm "$T/kuhy"; mkdir "$T/kuhy"
 ! run 2>/dev/null || fail "took the home folder of another user"
 echo "ok"
