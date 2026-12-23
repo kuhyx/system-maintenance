@@ -38,10 +38,18 @@ copy_github() {
     "$GH" auth status -h github.com >/dev/null 2>&1 || die "this PC is not signed in to GitHub (gh auth login)"
     y 'command -v gh >/dev/null' || die "the new PC has no gh yet: run 'run_all.sh base' there first"
     # setup-git: git itself must use the sign-in, or a private clone fails.
+    # --insecure-storage is gh's name for "in its own file" (hosts.yml, mode
+    # 600), where this PC keeps it too. Without it gh picks the keyring, and
+    # that is shut after a reboot until someone logs in at the screen: on the
+    # Yoga, 2026-12-23, gh was signed in at 07:30 and "The token in default is
+    # invalid" after the reboot at 08:18, so run_all.sh listed no repos.
     "$GH" auth token -h github.com |
-        y 'gh auth login -h github.com -p https --with-token && gh auth setup-git -h github.com' ||
+        y 'gh auth login -h github.com -p https --with-token --insecure-storage && gh auth setup-git -h github.com' ||
         die "the GitHub sign-in did not land on the new PC"
     y 'gh auth status -h github.com >/dev/null 2>&1' || die "gh on the new PC says it is not signed in"
+    # shellcheck disable=SC2016  # the new PC expands these, not this one
+    y 'f="${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}/hosts.yml"; [ "$(stat -c %a "$f")" = 600 ] && grep -q "oauth_token:" "$f"' ||
+        die "the GitHub sign-in on the new PC is not in a file only its user can read (a reboot would lose it)"
     printf 'GitHub sign-in copied: the new PC is signed in as %s\n' "$(y 'gh api user -q .login' 2>/dev/null || echo '(name not read)')"
 }
 

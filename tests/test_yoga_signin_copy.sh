@@ -32,7 +32,7 @@ setup() {
 	local tool
 	mkdir -p "$TMP/bin" "$TMP/remote-bin" "$TMP/remote-home" "$TMP/state"
 	chmod 700 "$TMP/state"
-	for tool in cat mkdir mv stat; do
+	for tool in cat grep mkdir mv stat; do
 		ln -s "$(command -v "$tool")" "$TMP/remote-bin/$tool"
 	done
 
@@ -43,11 +43,19 @@ printf '%s\n' "\$*" >>"$TMP/ssh-args"
 HOME="$TMP/remote-home" PATH="$TMP/remote-bin" exec "\$BASH" -c "\${*: -1}"
 EOF
 	# gh on the new PC: keeps what it was given on stdin, like the real one.
+	# The token goes to hosts.yml only when asked (--insecure-storage); with
+	# no such flag the real one picks the keyring, which a reboot shuts.
 	cat >"$TMP/remote-bin/gh" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$HOME/gh-args"
 case "$1 $2" in
-"auth login") cat >"$HOME/gh-token" ;;
+"auth login")
+	cat >"$HOME/gh-token"
+	if [[ " $* " == *" --insecure-storage "* ]]; then
+		mkdir -p "$HOME/.config/gh"
+		(umask 077 && printf 'github.com:\n    oauth_token: %s\n' "$(cat "$HOME/gh-token")" >"$HOME/.config/gh/hosts.yml")
+	fi
+	;;
 "auth status") [[ -s "$HOME/gh-token" ]] ;;
 "api user") echo kuhyx ;;
 esac
@@ -93,7 +101,11 @@ grep -q '^GitHub sign-in copied: the new PC is signed in as kuhyx$' "$TMP/out" |
 grep -q '^Claude sign-in copied' "$TMP/out" || fail "copy: no Claude line"
 no_leak "copy"
 [[ "$(cat "$TMP/remote-home/gh-token")" == "$TOKEN" ]] || fail "copy: gh on the new PC did not get the token on stdin"
-grep -q '^auth login -h github.com -p https --with-token$' "$TMP/remote-home/gh-args" || fail "copy: gh auth login was not asked to read stdin"
+grep -q '^auth login -h github.com -p https --with-token --insecure-storage$' "$TMP/remote-home/gh-args" ||
+	fail "copy: gh auth login was not asked to read stdin and to keep the token in its own file"
+HOSTS="$TMP/remote-home/.config/gh/hosts.yml"
+[[ "$(stat -c %a "$HOSTS")" == 600 ]] || fail "copy: the GitHub file is mode $(stat -c %a "$HOSTS"), want 600"
+grep -qF "oauth_token: $TOKEN" "$HOSTS" || fail "copy: the token is not in gh's own file, so a reboot loses the sign-in"
 grep -q '^auth setup-git' "$TMP/remote-home/gh-args" || fail "copy: git on the new PC was not told to use the sign-in"
 
 CREDS="$TMP/remote-home/.claude/.credentials.json"
@@ -153,5 +165,21 @@ run
 grep -q "did not land" "$TMP/out" || fail "gh refuses: wrong message"
 [[ ! -e "$TMP/remote-home/.claude" ]] || fail "gh refuses: the Claude sign-in was sent anyway"
 no_leak "gh refuses"
+
+# --- gh there keeps the token in the keyring all the same: say so ------------
+# Signed in now, gone after a reboot: the script must not call that copied.
+setup
+cat >"$TMP/remote-bin/gh" <<'EOF'
+#!/bin/bash
+case "$1 $2" in
+"auth login") cat >"$HOME/gh-token" ;;
+"auth status") [[ -s "$HOME/gh-token" ]] ;;
+esac
+EOF
+run
+[[ $RC -ne 0 ]] || fail "keyring only: the script did not fail"
+grep -q "a reboot would lose it" "$TMP/out" || fail "keyring only: wrong message: $(cat "$TMP/out")"
+! grep -q "GitHub sign-in copied" "$TMP/out" || fail "keyring only: the script said the sign-in was copied"
+no_leak "keyring only"
 
 echo "PASS: tests/test_yoga_signin_copy.sh"

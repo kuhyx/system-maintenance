@@ -96,6 +96,8 @@ stage_packages() {
     local name version
     declare -F lock_stale >/dev/null || part run_all_pacman
     step "no pacman lock left from before this boot" '! lock_stale' 'as_root rm -f -- "$PACMAN_LOCK"'
+    # Before the first download: without it a hook can wait for ever.
+    step "pacman downloads as a user of its own" download_user_ok download_user_set
     # The list holds 32-bit packages (Steam, Wine): they live in multilib.
     step "multilib package repo" 'grep -qx multilib <(pacman-conf --repo-list)' \
         'as_root sed -i "/^#\[multilib\]/,/^#Include/ s/^#//" /etc/pacman.conf && as_root pacman -Sy'

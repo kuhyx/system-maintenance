@@ -136,6 +136,32 @@ touch "$PACMAN_LOCK"
 lock_stale && fail "a lock file made in this boot may belong to a running pacman"
 grep -q "step \"no pacman lock left from before this boot\" '! lock_stale' 'as_root rm -f -- \"\$PACMAN_LOCK\"'" \
 	"$SCRIPT_DIR/../setup/run_all_stages.sh" || fail "the packages stage removes only a stale lock"
+# The user that downloads. USERS stands in for the users of the PC.
+SYSUSERS_D="$TMP_DIR/sysusers.d"
+mkdir -p "$SYSUSERS_D"
+USERS=()
+# shellcheck disable=SC2329  # download_user_ok and download_user_set call them
+id() { [[ " ${USERS[*]} " == *" ${!#} "* ]]; }
+# shellcheck disable=SC2329
+systemd-sysusers() { USERS+=("$(awk '$1 == "u!" {print $2}' "$1")"); }
+printf '[options]\nHoldPkg = pacman glibc\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n' >"$PACMAN_CONF"
+download_user_ok && fail "a pacman.conf with no DownloadUser line"
+download_user_set || fail "download_user_set"
+[[ "$(sed -n 2p "$PACMAN_CONF")" == "DownloadUser = alpm" ]] || fail "DownloadUser belongs under [options]: $(<"$PACMAN_CONF")"
+[[ "$(<"$SYSUSERS_D/alpm.conf")" == 'u! alpm - "Arch Linux Package Management" -' ]] || fail "the user file of the pacman package"
+[[ "${USERS[*]}" == alpm ]] || fail "the user alpm must be made, got: ${USERS[*]}"
+download_user_ok || fail "the line is there and the PC has the user"
+USERS=()
+download_user_ok && fail "the line names a user the PC lacks"
+printf '[options]\n#DownloadUser = alpm\nDownloadUser = nobody-here \n' >"$PACMAN_CONF"
+USERS=(alpm)
+download_user_ok && fail "a line that is commented out, and one that names no user of the PC"
+rm "$SYSUSERS_D/alpm.conf"
+download_user_set || fail "download_user_set with the user there"
+[[ "$(grep -c '^DownloadUser' "$PACMAN_CONF")" == 1 && ! -e "$SYSUSERS_D/alpm.conf" ]] ||
+	fail "one DownloadUser line, and no second user alpm: $(<"$PACMAN_CONF")"
+download_user_ok || fail "the line now names alpm"
+unset -f id systemd-sysusers
 PACMAN_LOG="$TMP_DIR/pacman.log"
 PENDING=("godot 4.7.2-1 -> 4.8-1 [ignored]")
 # shellcheck disable=SC2329  # upgraded_ok and upgrade_all call it
@@ -188,6 +214,8 @@ out="$(BROKE=1 stage_out)"
 out="$(BROKE=0 stage_out)"
 [[ "$out" == *"step godot held at 4.7.2-1"*"first package sync"*"step pkgsync timer" && "$out" != *"skip  "* ]] ||
 	fail "after an upgrade the stage goes on (and a failure of the last run is forgotten): $out"
+[[ "$out" == *"step no pacman lock"*"step pacman downloads as a user of its own"*"step multilib"* ]] ||
+	fail "the download user is set before the first download: $out"
 
 # --- ~/.local/bin on the PATH -----------------------------------------------
 PROFILE_D="$TMP_DIR/profile.d"

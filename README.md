@@ -189,10 +189,12 @@ It works in these stages, in this order.
   It adds the same path for each job that `systemd` runs for the user.
   A PC with less than 12 `GB` of RAM also gets `systemd-oomd`.
   That ends the one app that eats the RAM before the whole PC stalls.
-- `packages` turns on `multilib`, upgrades the packages and runs `pkgsync`.
-  First it removes a `pacman` lock file that is older than this boot.
-  The upgrade runs when the last one is more than a day old.
-  When the upgrade fails, the stage installs nothing.
+- `packages` turns on `multilib`, brings the packages up to date and runs `pkgsync`.
+  First it clears a `pacman` lock file that this boot did not make.
+  Then it adds `DownloadUser = alpm` to `pacman.conf` when no such line is there.
+  With no such line, a `pacman-git` build gets a file and then hangs.
+  Next it brings the packages up to date, at most once a day.
+  When that step fails, the stage installs no package.
   The `setup/pins.conf` file lists the packages that must keep one version.
   The script gets that version from `archive.archlinux.org`.
   Then it tells `pacman` to hold the package.
