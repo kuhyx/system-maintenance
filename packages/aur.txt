@@ -4,7 +4,6 @@ afdko
 amf-headers-git
 android-apktool-bin
 anirss-git
-anki-git
 archi
 aribb24-git
 autoconf-archive-git
@@ -130,7 +129,6 @@ todo-flutter
 ttf-heuristica
 udiskie-systemd-git
 unciv-bin
-ungoogled-chromium-bin
 unixodbc-git
 unyo-bin
 utf8cpp-git

@@ -11,8 +11,12 @@ vulkan-radeon
 vulkan-intel
 vulkan-nouveau
 intel-gpu-tools
-# the browser: a PC has this one or ungoogled-chromium-bin (its pacman wrapper may refuse that one)
+# the browser: a PC has chromium or ungoogled-chromium-bin (the laptop's pacman wrapper refuses that one)
 chromium
+ungoogled-chromium-bin
+# Anki: the main PC's anki-git has code only its own CPU can run, and nobody can build it now; the others have anki
+anki
+anki-git
 # CPU microcode and firmware
 *-ucode
 linux-firmware*

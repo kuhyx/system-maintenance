@@ -23,7 +23,7 @@
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run_all.sh"
 
 # With a change in one of these the pull is not enough.
-readonly INSTALLER_FILES='(^|/)(install[^/]*\.sh|[^/]+\.(service|timer|path|socket))$|^requirements[^/]*\.txt$'
+readonly INSTALLER_FILES='(^|/)(install[^/]*\.sh|[^/]+\.(service|timer|path|socket))$|^requirements[^/]*\.txt$|^claude_setup/files/'
 readonly FOLLOWED="$STATE/followed"
 
 # needs_installer <dir> <commit>: the news since <commit> is more than code.
