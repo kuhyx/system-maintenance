@@ -53,10 +53,18 @@ STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "pkg
 UV_TOOLS = HOME / ".local/share/uv/tools"
 
 
+def build_jobs() -> int:
+    """Jobs of one build: every core, with 2 GB of RAM for each job."""
+    ram_gb = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 2**30
+    return max(1, min(os.cpu_count() or 1, ram_gb // 2))
+
+
 def run(cmd: list[str]) -> tuple[int, str]:
-    """(exit code, stdout+stderr) of `cmd`, never reading stdin."""
+    """(exit code, stdout+stderr) of `cmd`, never reading stdin. makepkg.conf
+    leaves MAKEFLAGS unset, so a build that yay starts would use one core."""
+    env = {"MAKEFLAGS": f"-j{build_jobs()}", **os.environ}
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False)
+        done = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, env=env)
     except OSError as err:
         return 127, str(err)
     return done.returncode, done.stdout + done.stderr
