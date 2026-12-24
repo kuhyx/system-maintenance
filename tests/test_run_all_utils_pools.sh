@@ -58,6 +58,7 @@ mkdir -p "$UTILS/plain_docs/.venv/bin"
 cat >"$UTILS/plain_docs/install.sh" <<'STUB'
 printf 'plain_docs %s\n' "$PWD" >>"$RAN"
 install -m 755 /dev/null plain_docs/.venv/bin/plain-docs-hook
+mkdir -p plain_docs/.venv/lean_models
 STUB
 mkdir -p "$UTILS/gate_cap"
 cat >"$UTILS/gate_cap/install.sh" <<'STUB'
@@ -122,6 +123,11 @@ echo '# old' >"$EVENING"
 rm "$UNITS/gate-cap.timer"
 [[ "$(DRY=1 run_line)" == *"missing  install utils"* ]] || fail "a PC with no gate-cap timer must be seen"
 [[ "$(run_line)" == *"done     install utils"* && -e "$UNITS/gate-cap.timer" ]] || fail "the gate-cap timer must be put in"
+
+# The docs check without its small model needs 9 s of a commit's 10 on a laptop.
+rmdir "$UTILS/plain_docs/.venv/lean_models"
+[[ "$(DRY=1 run_line)" == *"missing  install utils"* ]] || fail "a PC with no lean docs model must be seen"
+[[ "$(run_line)" == *"done     install utils"* && -d "$UTILS/plain_docs/.venv/lean_models" ]] || fail "the lean docs model must be made"
 
 # An installer that fails is a failure of the run, and the second one does
 # not hide it.
