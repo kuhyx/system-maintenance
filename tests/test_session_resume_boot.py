@@ -25,6 +25,7 @@ def boot_env(tmp_path: Path, monkeypatch, *, booted: float = 5000.0) -> dict:
     monkeypatch.setattr(sr, "SNAPSHOT", tmp_path / "snapshot.json")
     monkeypatch.setattr(sr, "BOOT_SNAPSHOT", tmp_path / "boot.json")
     monkeypatch.setattr(sr, "PLANNED_PENDING", tmp_path / "reboot-pending")
+    monkeypatch.setattr(sr, "CLOSED_SNAPSHOT", tmp_path / "closed.json")  # not the real one of this PC
     monkeypatch.setattr(sr, "boot_time", lambda: booted)
     monkeypatch.setattr(sr, "boot_id", lambda: "b1")
     seen: dict = {}
