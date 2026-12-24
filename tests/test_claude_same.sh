@@ -34,6 +34,10 @@ run; run
 [[ "$(cat "$T/kuchy/.claude/own")" == "work of the owner" ]] || fail "the owner's change is gone"
 grep -q -- "--skip continue" "$T/kuchy/args" || fail "the files that ~/.claude has in git are not left out"
 [[ "$(grep -c cc_strip_ctl "$T/kuchy/.claude/.git/info/exclude")" == 2 ]] || fail "a second run adds lines again"
+[[ "$(grep -c 'unset HTTPS_PROXY' "$T/kuchy/.zshenv")" == 1 ]] || fail "the proxy rule is not in .zshenv once"
+seen() { HTTPS_PROXY="$1" bash -c '. "$0"; echo "${HTTPS_PROXY:-none}"' "$T/kuchy/.zshenv"; }
+[[ "$(seen http://127.0.0.1:47823) $(seen http://other:1)" == "none http://other:1" ]] ||
+    fail "commands must lose our proxy and keep any other"
 grep -q "mcp add .*infakt" "$T/kuchy/claude_calls" || fail "the MCP server of the main PC is not added"
 rm "$T/kuchy/claude_calls"; echo '{"mcpServers": {"infakt": {}}}' >"$T/kuchy/.claude.json"; run
 [[ ! -e "$T/kuchy/claude_calls" ]] || fail "adds an MCP server that is there"

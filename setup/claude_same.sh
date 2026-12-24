@@ -21,6 +21,8 @@
 # 6. ~/.claude gets its git hooks, and Claude the two MCP servers of the main
 #    PC that live in ~/.claude.json, which is not in git.
 # 7. ruff, which the hooks call.
+# 8. ~/.zshenv takes the proxy of Claude Code away from the commands it starts:
+#    they do not trust its certificate for api.anthropic.com.
 #
 # Signing in stays with the owner: `claude auth login`, once per PC. A copy of
 # the main PC's sign-in would sign one of the two out.
@@ -60,6 +62,16 @@ for file in claude_setup/files/cc_{strip,guard}*.py; do
         grep -qxF -- "$line" "$hidden" 2>/dev/null || echo "$line" >>"$hidden"
     done
 done
+
+if ! grep -qF 'http://127.0.0.1:47823' "$HOME/.zshenv" 2>/dev/null; then
+    cat >>"$HOME/.zshenv" <<'EOF'
+
+# Claude Code reaches cc_strip_proxy by HTTPS_PROXY (set in ~/.claude/settings.json) and hands it on to every command
+# it starts. Those go straight: only Claude Code trusts the proxy's certificate for api.anthropic.com.
+[[ ${HTTPS_PROXY:-} == http://127.0.0.1:47823 ]] && unset HTTPS_PROXY NO_PROXY
+:
+EOF
+fi
 
 settings="$HOME/.claude/settings.json"
 if grep -q '"/var/disktmp"' "$settings" && [[ ! -d /var/disktmp || ! -f /etc/tmpfiles.d/disktmp.conf ]]; then
