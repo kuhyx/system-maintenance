@@ -20,10 +20,19 @@ OTHER_UNITS = ("todoimpl-tmux.service", "todoimplementer.service", "tutor.servic
 # Its terminals are cards of this PC. The main PC never ends them: it gets the
 # services back within minutes, and a card would lose its work.
 TERMINALS = "todoimpl-tmux.service"
+# The tutor of the other PC, brought to the tutor's port here. Only the PC that
+# steps in has it (setup/failover_install.sh).
+PEER = "tutor-peer.service"
 
 
 def _user(*args: str) -> None:
     run("systemctl", "--user", *args, timeout=60)
+
+
+def _peer(verb: str) -> None:
+    """Start or stop the way to the other PC's tutor, on the PC that has one."""
+    if (Path.home() / ".config/systemd/user" / PEER).exists():
+        _user(verb, PEER)
 
 
 @dataclass
@@ -42,6 +51,7 @@ class Services:
         """Let the units start, and start all but signal-cli and its bot."""
         self.marker.parent.mkdir(parents=True, exist_ok=True)
         self.marker.touch()
+        _peer("stop")  # it holds the port of tutor.service
         _user("start", *OTHER_UNITS)
 
     def start_signal(self) -> None:
@@ -76,6 +86,7 @@ class Services:
         self.marker.unlink(missing_ok=True)
         self.stop_signal()
         _user("stop", *(u for u in OTHER_UNITS if not (self.main and u == TERMINALS)))
+        _peer("start")
 
     def _container_up(self) -> bool:
         asked = ["docker", "inspect", CONTAINER, "--format", "{{.State.Running}}"]

@@ -260,6 +260,10 @@ The state goes over as encrypted files in the private repo `failover-state`.
 The key is in `~/.config/failover/key` on the two PCs and nowhere else.
 A card that a PC has not finished stays with that PC.
 
+The other PC still shows `tutor`: `tutor-peer.service` gets it from the main PC.
+It also gets what you did there, so the locks know.
+This PC stops the link before it runs `tutor`.
+
 - `bin/failover.py status` says who runs them now.
 - `sudo systemctl stop failover` hands them over at once.
 - `setup/failover_install.sh` sets it up, and its head lists the files a laptop needs.

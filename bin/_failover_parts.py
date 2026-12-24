@@ -6,6 +6,7 @@ import hashlib
 import json
 import shutil
 import sqlite3
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +17,9 @@ from _failover_net import run
 KEEP_BEFORE = 3
 SQLITE = (".db", ".sqlite3")
 TUTOR_LOCAL = ("backups", "server.log", "device_id", "*.lock")
+# The tutor's rows are signed with a key of one PC. This file carries those that
+# were valid there, and the other PC signs them again (tutor/signed_state.py).
+SIGNED = "signed.json"
 
 
 @dataclass(frozen=True)
@@ -71,8 +75,31 @@ def _skipped(rel: Path, skip: tuple[str, ...]) -> bool:
     )
 
 
+def _signed_state(action: str, file: Path, home: Path) -> None:
+    """Have the tutor write its valid rows to ``file``, or sign those in it.
+
+    A failure is said and no more. Without the rows the locks of the other PC do
+    not count what kuhy learned here, and that must not stop a hand-over.
+    """
+    repo = home / "src/tutor"
+    python = repo / ".venv/bin/python"
+    if not python.exists():
+        return
+    words = [str(python), "-m", "tutor", "signed-state", action, str(file)]
+    try:
+        subprocess.run(
+            words, cwd=repo, check=True, capture_output=True, text=True, timeout=60
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        why = getattr(error, "stderr", "") or error
+        print(f"tutor: could not {action} the signed rows: {why}", flush=True)
+
+
 def gather(part: Part, home: Path, out: Path, me: str) -> str:
     """Copy a part to the empty folder ``out``; return a hash of its content."""
+    if part.name == "tutor":
+        out.mkdir(parents=True, exist_ok=True)
+        _signed_state("export", out / SIGNED, home)
     for name, rel in part.paths:
         source = home / rel
         if part.name == "todoimpl":
@@ -129,6 +156,8 @@ def put_back(
                 f"{source}/",
                 f"{target}/",
             )
+    if (incoming / SIGNED).exists():
+        _signed_state("absorb", incoming / SIGNED, home)
 
 
 def forget_sessions(data: Path) -> None:

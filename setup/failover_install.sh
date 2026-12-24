@@ -20,7 +20,8 @@
 # It needs these files from the main PC (scp): ~/.config/failover/key and
 # firebase_auth.json, signal-bot/.env, ~/.config/todoImplementer,
 # ~/.config/tutor/todo_token, app/lib/config/firebase_local.dart of tutor and
-# todoImplementer.
+# todoImplementer. And ssh must know the main PC as `desktop`: tutor-peer.service
+# opens the tutor of that PC here.
 # ============================================================================
 
 set -euo pipefail
@@ -67,7 +68,8 @@ programs() {
     for unit in signal-bot.service signal-api-watchdog.service signal-api-watchdog.timer signal-jsonrpc-rebind.service; do
         sed "s|@REPO_ROOT@|$SRC/signal-bot|g" "$SRC/signal-bot/scripts/$unit" >"$USER_UNITS/$unit"
     done
-    install -m 644 "$SRC/tutor/systemd/tutor.service" "$USER_UNITS/"
+    install -m 644 "$SRC"/tutor/systemd/{tutor.service,tutor-peer.service} "$USER_UNITS/"
+    [[ -s "$CONFIG/peer" ]] || echo desktop >"$CONFIG/peer"
     install -m 644 "$SRC"/todoImplementer/deploy/{todoimplementer.service,todoimpl-tmux.service,todoimpl.slice,todoimpl-side.slice} "$USER_UNITS/"
     cp -R "$SRC/todoImplementer/deploy/todoimpl-.slice.d" "$USER_UNITS/"
     mkdir -p "$USER_UNITS/todoimplementer.service.d"
@@ -85,6 +87,7 @@ programs() {
     fi
     pages
     systemctl --user daemon-reload
+    systemctl --user enable --now tutor-peer.service
     heads >"$CONFIG/programs"
 }
 
