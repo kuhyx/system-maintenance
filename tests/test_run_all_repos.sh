@@ -24,6 +24,7 @@ source "$RUN_ALL"
 set -e
 # The install stage and what it calls are in setup/run_all_stages.sh.
 part run_all_stages
+part run_all_hints
 
 # --- the list of repos ------------------------------------------------------
 # A bare Arch has no python yet: a dry run there has no list, and no failure.

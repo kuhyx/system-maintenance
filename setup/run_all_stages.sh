@@ -159,16 +159,6 @@ export -f auto_deps
 # The installer of this repo has passed at the commit checked out now.
 stamp_ok() { [[ "$(cat "$STATE/installed/$1" 2>/dev/null)" == "$(git -C "$2" rev-parse HEAD 2>/dev/null)" ]]; }
 
-# How the owner makes a file that an installer waits for.
-file_hint() {
-    case "$1" in
-        .config/crdt-sync/*) printf 'copy ~/.config/crdt-sync from the main PC' ;;
-        */firebase_auth.json) printf 'cd %s/utils/crdt-sync && python3 -m tool.seed_session --help' "$SRC" ;;
-        */signal-bot/.env) printf 'cd %s/signal-bot && bash scripts/register_bot.sh' "$SRC" ;;
-        *) printf 'make it, or copy it from the main PC' ;;
-    esac
-}
-
 # install_repo <repo> <needs> <check> <install>: one line of setup/repos.conf.
 install_repo() {
     local repo="$1" needs="$2" check="$3" act="$4" need dir io='</dev/null' fg=''
@@ -199,6 +189,7 @@ install_repo() {
                     # log both get what it prints.
                     io='</dev/tty 2>&1 | tee /dev/tty' fg=--foreground ;;
                 file:*)
+                    declare -F file_hint >/dev/null || part run_all_hints
                     [[ -r "$HOME/${need#file:}" ]] ||
                         { turn "$repo waits for ~/${need#file:}" "$(file_hint "${need#file:}")"; return 0; } ;;
                 gh)
