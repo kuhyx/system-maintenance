@@ -9,6 +9,8 @@ bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               hosts-file-monitor.sh, shutdown-timer-monitor.sh,
               browser-preexec-wrapper.sh, gpu-hang-recover.sh, x-guard.sh,
               boot-tries-reset.sh, x-boot-check.sh, planned-reboot.sh,
+              changebrightness.sh (the brightness keys of sxhkd),
+              BetterDiscord.sh (starts the BetterDiscord installer),
               session_resume.py + _session_resume_core.py,
               the usage_report Python modules,
               and home_tidy.py + its _home_tidy_* modules
