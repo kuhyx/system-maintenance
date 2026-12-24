@@ -59,6 +59,11 @@ cat >"$UTILS/plain_docs/install.sh" <<'STUB'
 printf 'plain_docs %s\n' "$PWD" >>"$RAN"
 install -m 755 /dev/null plain_docs/.venv/bin/plain-docs-hook
 STUB
+mkdir -p "$UTILS/gate_cap"
+cat >"$UTILS/gate_cap/install.sh" <<'STUB'
+printf 'gate_cap %s %s\n' "$1" "$PWD" >>"$RAN"
+: >"$UNITS/gate-cap.timer"
+STUB
 git init -q "$UTILS"
 git -C "$UTILS" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 
@@ -88,7 +93,7 @@ run_line() { install_repo utils "$needs" "$check" "$act"; }
 # (the sick-day installer puts freedays in its venv).
 DRY=0
 [[ "$(run_line)" == *"done     install utils"* ]] || fail "the installers must run: $(cat "$STATE/run.log")"
-[[ "$(cat "$RAN")" == "freedays $UTILS"$'\n'"sickdays $UTILS"$'\n'"evening $UTILS"$'\n'"plain_docs $UTILS" ]] || fail "the installers, in order, in utils: $(cat "$RAN")"
+[[ "$(cat "$RAN")" == "freedays $UTILS"$'\n'"sickdays $UTILS"$'\n'"evening $UTILS"$'\n'"plain_docs $UTILS"$'\n'"gate_cap --timer $UTILS" ]] || fail "the installers, in order, in utils: $(cat "$RAN")"
 # The next run finds the two timers and starts nothing.
 : >"$RAN"
 [[ "$(run_line)" == *"ok       install utils"* ]] || fail "a PC with both timers must be left alone"
@@ -112,6 +117,11 @@ rm "$EVENING"
 echo '# old' >"$EVENING"
 [[ "$(DRY=1 run_line)" == *"missing  install utils"* ]] || fail "an old evening unit must be seen"
 [[ "$(run_line)" == *"done     install utils"* ]] || fail "the old evening unit must be replaced"
+
+# A PC from before 2026-12-24 has all of that, and no limit on its git hooks.
+rm "$UNITS/gate-cap.timer"
+[[ "$(DRY=1 run_line)" == *"missing  install utils"* ]] || fail "a PC with no gate-cap timer must be seen"
+[[ "$(run_line)" == *"done     install utils"* && -e "$UNITS/gate-cap.timer" ]] || fail "the gate-cap timer must be put in"
 
 # An installer that fails is a failure of the run, and the second one does
 # not hide it.
