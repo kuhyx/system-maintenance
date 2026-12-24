@@ -268,13 +268,17 @@ part() {
 # setup_file <name>: print the list setup/<name>, from the same three places.
 # A dry run on a new PC has no repo on disk yet and still reads the lists.
 setup_file() {
-    local f
+    local f got=''
     for f in "$HERE/setup/$1" "$SELF_REPO/setup/$1"; do
         [[ -r "$f" ]] || continue
         cat "$f"
-        return
+        got=1
+        break
     done
-    curl -fsSL "${SELF_URL%/*}/setup/$1"
+    [[ -n "$got" ]] || curl -fsSL "${SELF_URL%/*}/setup/$1" || return
+    # This repo is public: a line that names a private project is in ~/.claude.
+    f="$HOME/.claude/setup/$1"
+    [[ ! -r "$f" ]] || cat "$f"
 }
 
 main() {

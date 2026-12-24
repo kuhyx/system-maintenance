@@ -203,6 +203,14 @@ out="$(DRY=1 stage_install)"
 [[ "$out" == *"skip     3 folders with no GitHub repo: a b d"* ]] || fail "folders with no GitHub repo are left alone: $out"
 [[ "$out" != *"install a"* && "$out" != *"install d"* ]] || fail "a folder with no GitHub repo must not be installed"
 
+# --- a line in the private list ----------------------------------------------
+new_repo hidden https://github.com/kuhyx/hidden
+mkdir -p "$TMP_DIR/private/.claude/setup"
+echo 'hidden | - | - | bash install.sh' >"$TMP_DIR/private/.claude/setup/repos.conf"
+line="$(HOME="$TMP_DIR/private" setup_file repos.conf | grep -E '^hidden |^system-maintenance ' | cut -d' ' -f1 | tr '\n' ' ')"
+[[ "$line" == "system-maintenance hidden " ]] || fail "~/.claude/setup/repos.conf is read after the public list: $line"
+rm -rf "$RUN_ALL_SRC/hidden"
+
 # --- a dry run on a PC with nothing on it -----------------------------------
 # The repos stage has named what it would clone: two repos in ~/src, one with
 # a line in setup/repos.conf, and the one that lives outside ~/src.
