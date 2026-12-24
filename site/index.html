@@ -6,13 +6,16 @@
 <title>System maintenance — Arch PC upkeep planner</title>
 <meta name="description" content="Plan an Arch PC's upkeep in the browser: tidy a home folder (dry run), sync package lists, build systemd timers.">
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components-controls.css">
+<link rel="stylesheet" href="components-surfaces.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>System maintenance</h1>
   <p>Upkeep for an Arch PC, planned in your browser. Nothing here changes a computer, and what you paste stays on this device.</p>
-  <nav role="tablist">
+  <nav class="tabs" role="tablist">
     <button role="tab" data-tab="tidy">Home tidy</button>
     <button role="tab" data-tab="pkg">Packages</button>
     <button role="tab" data-tab="timers">Config &amp; timers</button>
@@ -23,7 +26,7 @@
 <section id="tidy">
   <h2>What would move where</h2>
   <p>A dry run of <code>home-tidy</code>: stray entries in <code>~</code> go to <code>~/inbox</code>. The listing below is an invented sample.</p>
-  <details><summary>Use your own home folder</summary>
+  <details><summary class="btn btn-quiet">Use your own home folder</summary>
     <p>Run this in your home folder and paste the output, or load it from a file. A plain list of names (<code>ls -p</code>) also works, without sizes and dates.</p>
     <pre id="find-cmd">find . -mindepth 1 \( -name .git -printf '%y\t0\t%T@\t%P\n' -prune \) -o \( -name '.*' -prune \) -o -printf '%y\t%s\t%T@\t%P\n' &gt; listing.txt</pre>
     <button data-copy="find-cmd">Copy command</button>
@@ -35,7 +38,7 @@
     <button id="clear-listing">Clear</button>
   </div>
   <label>Listing<textarea id="listing" rows="8" spellcheck="false" wrap="off"></textarea></label>
-  <details><summary>Rules</summary>
+  <details><summary class="btn btn-quiet">Rules</summary>
     <label>Allowed in ~ (space separated)<input data-setting="allow" autocapitalize="off"></label>
     <label>Folders that may hold only git repos<input data-setting="git_only" autocapitalize="off"></label>
     <div class="grid">
@@ -52,10 +55,10 @@
   <h2>One package list for every PC</h2>
   <p>A plan of <code>pkgsync sync</code>: what it would install, remove and add to the shared list. The first values are invented.</p>
   <label>Package manager<select id="manager"></select></label>
-  <p>On this PC, paste the output of <code id="pkg-cmd"></code> <button data-copy="pkg-cmd">Copy</button></p>
+  <p>On this PC, paste the output of <code id="pkg-cmd"></code> <button class="btn-small" data-copy="pkg-cmd">Copy</button></p>
   <label>Installed here<textarea id="installed" rows="6" spellcheck="false"></textarea></label>
   <label>Shared list (<code id="list-name"></code>)<textarea id="listed" rows="6" spellcheck="false"></textarea></label>
-  <details><summary>Never synced (hardware and boot packages)</summary>
+  <details><summary class="btn btn-quiet">Never synced (hardware and boot packages)</summary>
     <label>Glob patterns<textarea id="patterns" rows="6" spellcheck="false"></textarea></label>
   </details>
   <div id="pkg-out" aria-live="polite"></div>
@@ -70,7 +73,7 @@
 <section id="timers">
   <h2>Your config and systemd timers</h2>
   <p>Builds a zip from your Home tidy rules and package lists, with the repo's own units.</p>
-  <fieldset><legend>Timers</legend>
+  <fieldset class="card"><legend>Timers</legend>
     <label class="check"><input type="checkbox" data-unit="home-tidy"> home-tidy — hourly sweep and lint</label>
     <label class="check"><input type="checkbox" data-unit="pkgsync"> pkgsync — hourly package sync</label>
     <label class="check"><input type="checkbox" data-unit="auto-system-update"> auto-system-update — daily full upgrade (root)</label>

@@ -7,7 +7,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 out=build/site
 rm -rf "$out"
 mkdir -p "$out/py" "$out/units"
-cp site/index.html site/style.css site/app.js "$out/"
+cp site/index.html site/{tokens,components-controls,components-surfaces,style}.css \
+  site/app.js "$out/"
 cp site/web_api.py bin/pkgsync.py bin/_pkgsync_{read,install,refused}.py \
   bin/_home_tidy_{manifest,scan,freshness,check,sweep}.py "$out/py/"
 cp systemd/{home-tidy,pkgsync,auto-system-update}.{service,timer} \
