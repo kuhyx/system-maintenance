@@ -103,6 +103,31 @@ out="$(
 grep -q 'no-such-origin' "$STATE/run.log" || fail "what git said goes to run.log"
 [[ -z "$(pull_repos)" ]] || fail "no repo, nothing to do"
 
+# --- a history that was rewritten on GitHub ---------------------------------
+# moved has only what GitHub had; kept has a commit of its own, edited has a
+# changed file that the new history changes too.
+rewritten="$TMP_DIR/rewritten"
+git clone -q "$origin" "$rewritten"
+for name in moved kept edited; do git clone -q "$rewritten" "$RUN_ALL_SRC/$name"; done
+printf 'mine\n' >"$RUN_ALL_SRC/kept/c.txt"
+git -C "$RUN_ALL_SRC/kept" add -A
+git -C "$RUN_ALL_SRC/kept" commit -q -m mine
+kept="$(head_of kept)"
+printf 'my change\n' >"$RUN_ALL_SRC/edited/a.txt"
+printf 'my change\n' >"$RUN_ALL_SRC/moved/b.txt"
+printf 'three\n' >"$rewritten/a.txt"
+git -C "$rewritten" commit -q --amend -am 'two, in other words'
+new="$(git -C "$rewritten" rev-parse HEAD)"
+out="$(pull_repos "$RUN_ALL_SRC"/{moved,kept,edited})"
+[[ "$(head_of moved)" == "$new" && "$(<"$RUN_ALL_SRC/moved/b.txt")" == "my change" ]] ||
+	fail "a repo with nothing of its own follows the new history, its changed file stays: $out"
+[[ "$out" == *"done     repo moved up to date, its history was rewritten (${second:0:7} -> ${new:0:7})"* ]] ||
+	fail "the line for it: $out"
+[[ "$(head_of kept)" == "$kept" ]] || fail "a repo with a commit of its own stays on the old history"
+[[ "$(head_of edited)" == "$second" && "$(<"$RUN_ALL_SRC/edited/a.txt")" == "my change" ]] ||
+	fail "a changed file that the new history replaces: the repo stays, the file too"
+[[ "$out" == *"note     not moved forward"*": kept edited" ]] || fail "the note names both: $out"
+
 # --- the stage --------------------------------------------------------------
 # It hands over the repos that were here before the run, not the ones it
 # cloned just now, and a dry run asks no one.
