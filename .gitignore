@@ -86,3 +86,5 @@ htmlcov/
 
 # Output of scripts/build_site_app.sh.
 build/
+# launcher icon of the Android app, read by utils site_app/android.py
+!/assets/icon/*.svg
