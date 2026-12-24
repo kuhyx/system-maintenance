@@ -88,3 +88,6 @@ htmlcov/
 build/
 # launcher icon of the Android app, read by utils site_app/android.py
 !/assets/icon/*.svg
+
+# The venv of scripts/nightly.sh.
+.venv/

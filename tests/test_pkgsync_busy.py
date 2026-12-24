@@ -40,7 +40,7 @@ def box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(_pkgsync_install, "PACMAN_LOCK", tmp_path / "db.lck")
     monkeypatch.setattr(pkgsync, "STATE_DIR", tmp_path / "state")
     monkeypatch.setattr(pkgsync, "LISTS", tmp_path / "packages")
-    # `sh` as its program: the CI runner has no pacman, and the list is read all the same.
+    # `sh` as its program: a test box may have no pacman, and the list is read all the same.
     monkeypatch.setattr(pkgsync, "MANAGERS", [replace(pkgsync.MANAGERS[0], binary="sh")])
     (tmp_path / "state").mkdir()
     return tmp_path

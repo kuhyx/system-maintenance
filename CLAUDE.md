@@ -2,6 +2,7 @@
 
 - run: `bin/home_tidy.py sweep --dry-run`
 - test: `python -m pytest tests -q`
+- nightly: `scripts/nightly.sh`
 - test-changed: `scripts/test_changed.sh`
 - lint: `ty check` (Astral ty typechecker, config in pyproject.toml)
 - coverage: n/a: dropped (kuhy, 2026-11-27)

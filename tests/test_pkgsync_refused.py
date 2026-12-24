@@ -49,7 +49,7 @@ def box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(_pkgsync_install, "PACMAN_LOCK", tmp_path / "db.lck")
     monkeypatch.setattr(pkgsync, "STATE_DIR", tmp_path / "state")
     monkeypatch.setattr(pkgsync, "LISTS", tmp_path / "packages")
-    monkeypatch.setattr(pkgsync, "MANAGERS", [replace(AUR, binary="sh")])  # the CI runner has no yay
+    monkeypatch.setattr(pkgsync, "MANAGERS", [replace(AUR, binary="sh")])  # a test box may have no yay
     monkeypatch.setattr(pkgsync, "git", lambda *_args: (0, ""))
     (tmp_path / "state").mkdir()
     pkgsync.write_list(tmp_path / "packages/aur.txt", {"good": "", "hail": ""})

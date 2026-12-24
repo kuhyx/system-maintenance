@@ -58,7 +58,7 @@ clipboard_pkg() {
 
 # Resolves the global `pkgs` array (and `clip`) from FAMILY, then installs.
 # `if` rather than `A && B || true`: the latter reads as if-then-else but is
-# not one (SC2015), and shellcheck fails CI over it.
+# not one (SC2015), and shellcheck fails on it.
 resolve_and_install_packages() {
 	want_keys=(atop nvtop netdata)
 	pkgs=()

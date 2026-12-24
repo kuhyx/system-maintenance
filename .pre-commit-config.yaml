@@ -62,8 +62,8 @@ repos:
       # Runs WITHOUT --strict on purpose. Offline it degrades to the cached
       # answer and passes with a loud banner; `--no-verify` is banned here, so
       # a hook that hard-failed on a flaky connection would leave no way to
-      # commit at all. The strict run is local only (CI does not check
-      # freshness): scripts/check_dependency_freshness.sh --all --strict
+      # commit at all. The strict run is by hand:
+      # scripts/check_dependency_freshness.sh --all --strict
       - id: dependency-freshness
         name: dependencies on newest stable
         entry: scripts/check_dependency_freshness.sh
@@ -73,8 +73,7 @@ repos:
           (pubspec\.(yaml|lock)|pyproject\.toml|requirements.*\.txt|uv\.lock
           |package\.json|package-lock\.json|pnpm-lock\.yaml
           |Cargo\.(toml|lock)|go\.(mod|sum)
-          |\.fvmrc|\.nvmrc|\.python-version
-          |\.github/workflows/.*\.ya?ml)$
+          |\.fvmrc|\.nvmrc|\.python-version)$
       - id: repo-contract
         name: repo contract (CLAUDE.md Commands + test_changed)
         entry: scripts/check_repo_contract.sh
