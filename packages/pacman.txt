@@ -254,8 +254,6 @@ opencv
 openexr
 openh264
 openimageio
-openjdk-doc
-openjdk-src
 openmpi
 openrgb
 openshadinglanguage
@@ -366,7 +364,6 @@ shfmt
 signal-desktop
 simple-scan
 sl
-smali
 smartmontools
 smbclient
 sndio

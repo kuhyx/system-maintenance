@@ -15,7 +15,6 @@ blender-mcp-git
 brlaser-git
 cachyos-ananicy-rules-git
 citybound-bin
-claude-code-ui
 claudette-git
 cppreference
 daggerfall-unity-bin
@@ -92,8 +91,6 @@ pacman4console
 pandoc-bin
 patchelf-git
 powershell-bin
-prismlauncher-git
-prismlauncher-themes-git
 protonup-git
 psautohint
 pyenv-git
