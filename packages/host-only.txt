@@ -17,6 +17,8 @@ ungoogled-chromium-bin
 # Anki: the main PC's anki-git has code only its own CPU can run, and nobody can build it now; the others have anki
 anki
 anki-git
+# smali: only the main PC releases kartka, and that release checks the app with baksmali
+smali
 # CPU microcode and firmware
 *-ucode
 linux-firmware*
