@@ -6,9 +6,7 @@
 <title>System maintenance — Arch PC upkeep planner</title>
 <meta name="description" content="Plan an Arch PC's upkeep in the browser: tidy a home folder (dry run), sync package lists, build systemd timers.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="components-controls.css">
-<link rel="stylesheet" href="components-surfaces.css">
+<link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -37,7 +35,7 @@
     <button id="sample">Sample</button>
     <button id="clear-listing">Clear</button>
   </div>
-  <label>Listing<textarea id="listing" rows="8" spellcheck="false" wrap="off"></textarea></label>
+  <label>Listing<textarea class="mono" id="listing" rows="8" spellcheck="false" wrap="off"></textarea></label>
   <details><summary class="btn btn-quiet">Rules</summary>
     <label>Allowed in ~ (space separated)<input data-setting="allow" autocapitalize="off"></label>
     <label>Folders that may hold only git repos<input data-setting="git_only" autocapitalize="off"></label>
@@ -56,10 +54,10 @@
   <p>A plan of <code>pkgsync sync</code>: what it would install, remove and add to the shared list. The first values are invented.</p>
   <label>Package manager<select id="manager"></select></label>
   <p>On this PC, paste the output of <code id="pkg-cmd"></code> <button class="btn-small" data-copy="pkg-cmd">Copy</button></p>
-  <label>Installed here<textarea id="installed" rows="6" spellcheck="false"></textarea></label>
-  <label>Shared list (<code id="list-name"></code>)<textarea id="listed" rows="6" spellcheck="false"></textarea></label>
+  <label>Installed here<textarea class="mono" id="installed" rows="6" spellcheck="false"></textarea></label>
+  <label>Shared list (<code id="list-name"></code>)<textarea class="mono" id="listed" rows="6" spellcheck="false"></textarea></label>
   <details><summary class="btn btn-quiet">Never synced (hardware and boot packages)</summary>
-    <label>Glob patterns<textarea id="patterns" rows="6" spellcheck="false"></textarea></label>
+    <label>Glob patterns<textarea class="mono" id="patterns" rows="6" spellcheck="false"></textarea></label>
   </details>
   <div id="pkg-out" aria-live="polite"></div>
   <div class="row">

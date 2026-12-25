@@ -6,11 +6,8 @@ h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
 a { color: var(--accent-text); }
 footer a { display: inline-flex; align-items: center; min-height: 48px; }
 header p, section > p, footer { color: var(--text-muted); }
-code, pre { font-family: var(--font-mono); font-size: 14px; }
-/* one-look: the pasted listings are file names and package names, read in columns */
-textarea { font-family: var(--font-mono); }
 textarea { resize: vertical; tab-size: 3; }
-pre { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre { margin: .6rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 summary::before { content: "▸"; }
 details[open] > summary::before { content: "▾"; }
 label:not(.btn) { display: block; margin: .6rem 0; }
