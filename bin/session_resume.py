@@ -15,7 +15,8 @@ login:
 - The pacman-yay-gui window: reopened through its launcher (its backend is
   a user unit and lives through the restart).
 
-Each comes back on the i3 workspace it was on.
+Each comes back on the i3 workspace it was on; one on leetcode-guard's exercise
+screen comes back on a free number, as that screen does not.
 
   session-resume snapshot [--every SECONDS]   save the snapshot (loop)
   session-resume restore                      wait for the new i3, reopen
@@ -72,7 +73,14 @@ from _session_resume_core import (
     save,
 )
 from _session_resume_io import boot_time, i3_tree, live_i3, read_procs, read_sessions, run, take_snapshot, tmux_alive, x_env
-from _session_resume_plan import Step, merge_busy, own_scope, restore_plan, without_dead_tmux
+from _session_resume_plan import (
+    Step,
+    merge_busy,
+    own_scope,
+    restore_plan,
+    without_dead_tmux,
+    without_hold_workspaces,
+)
 from _session_resume_unwarned import check_unwarned
 
 
@@ -148,6 +156,7 @@ def restore(log: Callable[[str], None], path: Path = SNAPSHOT) -> int:
     time.sleep(5)  # let the i3 autostart settle first
     shell = os.environ.get("SHELL") or "/bin/bash"
     without_dead_tmux(snap, tmux_alive, rebooted=snap.get("taken", 0) < boot_time())
+    without_hold_workspaces(snap)
     plan = restore_plan(snap, now=time.time(), shell=shell)
     if not plan:
         log("snapshot too old; nothing to restore")

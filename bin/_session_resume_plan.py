@@ -131,6 +131,28 @@ def restore_plan(snap: dict, *, now: float, shell: str) -> list[Step]:
     return steps
 
 
+# The workspaces of leetcode-guard's exercise screen (`kHoldWorkspace` and
+# `kAsideWorkspace` in its app/lib/hold/hold_plan.dart).
+HOLD_WORKSPACES = ("exercise", "held")
+
+
+def without_hold_workspaces(snap: dict) -> dict:
+    """SNAP with the windows of the exercise screen on a plain workspace.
+
+    The screen itself never comes back with a restore, only its lock can start
+    it. On 2026-12-27 the tutor came back alone on a workspace "exercise", and
+    kuhy took that for a held exercise whose lock was missing."""
+    places = [p for w in snap.get("windows", []) for p in (w, *w.get("others", []))]
+    used = {str(p["workspace"]).split(":")[0] for p in places if p.get("workspace")}
+    free = next(str(n) for n in range(1, len(used) + 2) if str(n) not in used)
+    for p in places:
+        if p.get("workspace") in HOLD_WORKSPACES:
+            p["workspace"] = free
+    if snap.get("focused") in HOLD_WORKSPACES:
+        snap["focused"] = free
+    return snap
+
+
 def without_dead_tmux(snap: dict, alive: Callable[[str, str], bool], *, rebooted: bool) -> dict:
     """SNAP with the tabs whose tmux session is gone turned into plain ones.
 
