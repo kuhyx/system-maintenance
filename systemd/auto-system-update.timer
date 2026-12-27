@@ -1,6 +1,8 @@
 [Unit]
 Description=Run Automatic System Update daily
-Requires=auto-system-update.service
+# No Requires=/Wants= on the service: either one starts the service the moment
+# the timer starts, so the update ran at every boot on top of its daily run
+# (2026-12-27: 04:24, 12:41 and 15:02). The timer fires it on its own.
 
 [Timer]
 # Run once per day at 04:00
