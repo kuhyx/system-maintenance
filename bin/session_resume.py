@@ -10,7 +10,8 @@ login:
   each in its folder. A terminal that ran Claude resumes that session
   (`claude --resume`), and a session that was busy is told to continue.
 - Other app windows (a browser): their command line again, once per
-  process. Windows of user services are skipped (their units restart them).
+  process, as soon as the server on this PC that it opens answers. Windows
+  of user services are skipped (their units restart them).
 - Apps with only an icon in the tray, unless the login started them itself.
 - The pacman-yay-gui window: reopened through its launcher (its backend is
   a user unit and lives through the restart).
@@ -72,7 +73,18 @@ from _session_resume_core import (
     norm_title,
     save,
 )
-from _session_resume_io import boot_time, i3_tree, live_i3, read_procs, read_sessions, run, take_snapshot, tmux_alive, x_env
+from _session_resume_io import (
+    boot_time,
+    i3_tree,
+    live_i3,
+    read_procs,
+    read_sessions,
+    run,
+    take_snapshot,
+    tmux_alive,
+    wait_for_local_server,
+    x_env,
+)
 from _session_resume_plan import (
     Step,
     merge_busy,
@@ -106,6 +118,8 @@ def move_by_title(places: list[dict], cls: str | None, sock: str) -> None:
 
 
 def run_step(step: Step, sock: str, env: dict, log: Callable[[str], None]) -> None:
+    if not wait_for_local_server(step.argv):
+        log(f"{step.argv[0]}: the server on this PC that it opens does not answer; opening it anyway")
     if step.workspace:
         run(["i3-msg", "-s", sock, "workspace", step.workspace])
     before = _window_ids(sock, step.wait_class)

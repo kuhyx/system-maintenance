@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -99,6 +100,25 @@ def read_transcript_tail(session_id: str | None, size: int = 256 * 1024) -> list
                 continue
         return out
     return []
+
+
+def wait_for_local_server(argv: list[str], limit: float = 120, every: float = 0.5) -> bool:
+    """Wait until the servers on this PC that a command line opens answer.
+
+    After a boot the browser came up 20 s before the board it was to show and
+    stayed on "Unable to connect" (2026-12-27).
+    """
+    until = time.monotonic() + limit
+    for host, port in re.findall(r"\bhttps?://(127\.0\.0\.1|localhost):(\d+)", " ".join(argv)):
+        while True:
+            try:
+                socket.create_connection((host, int(port)), timeout=2).close()
+                break
+            except (OSError, OverflowError):
+                if time.monotonic() >= until:
+                    return False
+                time.sleep(every)
+    return True
 
 
 def live_i3() -> tuple[str, int] | None:
