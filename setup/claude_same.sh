@@ -74,9 +74,12 @@ EOF
 fi
 
 settings="$HOME/.claude/settings.json"
-if grep -q '"/var/disktmp"' "$settings" && [[ ! -d /var/disktmp || ! -f /etc/tmpfiles.d/disktmp.conf ]]; then
-    echo 'D /var/disktmp 1777 root root 10d' | sudo tee /etc/tmpfiles.d/disktmp.conf >/dev/null
-    sudo systemd-tmpfiles --create /etc/tmpfiles.d/disktmp.conf
+# "d", not "D": a restart keeps the files, the sessions that come back need them.
+readonly TMP_RULE='d /var/disktmp 1777 root root 10d'
+tmp_conf="${TMPFILES_CONF_DIR:-/etc/tmpfiles.d}/disktmp.conf"
+if grep -q '"/var/disktmp"' "$settings" && ! { [[ -d /var/disktmp ]] && grep -qxF "$TMP_RULE" "$tmp_conf"; } 2>/dev/null; then
+    echo "$TMP_RULE" | sudo tee "$tmp_conf" >/dev/null
+    sudo systemd-tmpfiles --create "$tmp_conf"
 fi
 
 if [[ -f "$HOME/.claude/.pre-commit-config.yaml" ]]; then
