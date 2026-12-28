@@ -95,8 +95,6 @@ protonup-git
 psautohint
 pyenv-git
 pyenv-virtualenv
-python-cirq-aqt
-python-cirq-core
 python-inputs
 python-reno
 python-steam

@@ -1,4 +1,4 @@
 # pkgsync list: one package per line, `name` or `name <source>` (bin/pkgsync.py)
+io.github.catpieleaf.Stud flathub
 net.blockbench.Blockbench flathub
-org.vinegarhq.Sober flathub
 org.vinegarhq.Vinegar flathub
