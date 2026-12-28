@@ -120,5 +120,6 @@ fi
 
 check
 echo "KeePassXC-Browser $version is in place. Now, once:"
-echo "  1. Quit KeePassXC, start it again and open the database."
+echo "  1. Press Ctrl+Q in KeePassXC, then super+p, and open the database."
 echo "  2. Start each browser again, click the KeePassXC button in it, then Connect."
+echo "     KeePassXC asks for a name for that browser: any name does."

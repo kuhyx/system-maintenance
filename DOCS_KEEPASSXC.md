@@ -8,8 +8,9 @@ This script lets each browser talk to KeePassXC.
 It adds one part to Helium, Chromium and LibreWolf.
 Then you do two things, once.
 
-- You stop KeePassXC and start it again.
+- You press `Ctrl+Q` in KeePassXC, then `super+p`.
 - You start each browser again, click the KeePassXC button and pick `Connect`.
+  Then you type a name for it.
 
 Chromium can not get a new version of that part on its own.
 You run the script again to get it.
