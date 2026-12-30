@@ -285,6 +285,17 @@ input:where([type="submit"], [type="button"], [type="reset"]),
   inset: min(0px, (100% - 48px) / 2);
 }
 
+/* Before the fills: .btn-danger beside it gives the square that fill. */
+.icon-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--text-muted);
+}
+
 .btn-primary {
   border-color: transparent;
   background-color: var(--accent);
@@ -301,16 +312,6 @@ input:where([type="submit"], [type="button"], [type="reset"]),
   border-color: transparent;
   background-color: var(--danger);
   color: var(--on-fill);
-}
-
-.icon-btn {
-  flex: none;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border-color: transparent;
-  background-color: transparent;
-  color: var(--text-muted);
 }
 
 .fab {
@@ -361,15 +362,18 @@ textarea {
   font: 400 var(--text-body) / 1.5 var(--font-sans);
 }
 
+/* One of many: as high as a button, in a form too. */
 select:where(:not([multiple], [size])) {
   appearance: none;
-  padding-right: 44px;
+  min-height: 32px;
+  padding: 4px 36px 4px 12px;
+  font-size: var(--text-label);
   background-image:
     linear-gradient(45deg, transparent 50%, currentcolor 50%),
     linear-gradient(135deg, currentcolor 50%, transparent 50%);
   background-position:
-    right 22px center,
-    right 16px center;
+    right 18px center,
+    right 12px center;
   background-repeat: no-repeat;
   background-size: 6px 6px;
   cursor: pointer;
@@ -416,6 +420,9 @@ input::file-selector-button {
 }
 
 /* On and off ------------------------------------------------------------- */
+/* There is no radio (kuhy, 2026-12-30): one of a few is a box with a tick too.
+ * A real radio may do the work inside a .chip or a .segmented, where it is not
+ * seen; anywhere else it looks like the box it should be. */
 
 input:where([type="checkbox"], [type="radio"]) {
   box-sizing: border-box;
@@ -441,10 +448,6 @@ input:where([type="checkbox"], [type="radio"])::after {
   inset: -16px;
 }
 
-input:where([type="radio"]) {
-  border-radius: 50%;
-}
-
 input:where([type="checkbox"], [type="radio"]):checked,
 input:where([type="checkbox"]):indeterminate {
   border-color: var(--accent);
@@ -462,13 +465,6 @@ input:where([type="checkbox"]):indeterminate::before {
 
 input:where([type="checkbox"]):indeterminate::before {
   clip-path: inset(42% 5%);
-}
-
-input:where([type="radio"]):checked::before {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  clip-path: none;
 }
 
 /* A switch is a checkbox that acts at once: <input type="checkbox" role="switch">. */
@@ -797,22 +793,6 @@ blockquote,
   border-inline-start: 3px solid var(--tone);
 }
 
-/* A share of a whole beside other shares; what still runs is a <progress>.
- * <span class="bar"><i style="width: 40%"></i></span> */
-.bar {
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background-color: var(--border);
-}
-
-.bar > * {
-  display: block;
-  height: 100%;
-  background-color: var(--tone, var(--accent));
-}
-
 /* The page places it. */
 .tooltip {
   box-sizing: border-box;
@@ -836,19 +816,7 @@ blockquote,
   text-align: center;
 }
 
-/* Numbers and colours ------------------------------------------------------ */
-
-/* Two .icon-btn with the number in an <output> between them. */
-.stepper {
-  display: inline-flex;
-  align-items: center;
-}
-
-.stepper > output {
-  min-width: 48px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
+/* Colours ----------------------------------------------------------------- */
 
 input:where([type="color"]) {
   box-sizing: border-box;
@@ -1134,15 +1102,32 @@ dialog::backdrop,
   color: var(--tone);
 }
 
-progress {
-  width: 100%;
+/* One progress bar. <progress> says how far a thing is. Its variant .bar is a
+ * share of a whole, and may carry the --tone of its part:
+ * <span class="bar"><i style="width: 40%"></i></span> */
+progress,
+.bar {
   height: 4px;
   overflow: hidden;
-  appearance: none;
   border: 0;
   border-radius: 2px;
   background: var(--border);
+}
+
+progress {
+  width: 100%;
+  appearance: none;
   color: var(--accent);
+}
+
+.bar {
+  display: block;
+}
+
+.bar > * {
+  display: block;
+  height: 100%;
+  background-color: var(--tone, var(--accent));
 }
 
 progress::-webkit-progress-bar {
@@ -1157,20 +1142,46 @@ progress::-moz-progress-bar {
   background: var(--accent);
 }
 
-.spinner {
-  display: inline-block;
-  width: 36px;
-  height: 36px;
-  box-sizing: border-box;
-  border: 4px solid var(--accent);
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: ui-spin 1s linear infinite;
+/* No value: it is under way, nobody knows how far. */
+progress:indeterminate {
+  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 40% 100% no-repeat var(--border);
+  animation: ui-wait 1.4s ease-in-out infinite alternate;
 }
 
-@keyframes ui-spin {
+progress:indeterminate::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+/* In a button or at the end of a row. */
+progress.is-small {
+  flex: none;
+  width: 24px;
+  vertical-align: middle;
+}
+
+/* A wait with its steps and times beneath the bar: progress.ts fills it. */
+.progress {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-2);
+  width: 100%;
+  max-width: 360px;
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress > progress {
+  grid-column: 1 / -1;
+}
+
+@keyframes ui-wait {
   to {
-    transform: rotate(1turn);
+    background-position-x: 100%;
   }
 }
 
@@ -1240,34 +1251,8 @@ progress::-moz-progress-bar {
   color: var(--on-fill);
 }
 
-.side-bar {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border: 0;
-  background-color: var(--bg);
-}
-
-.side-bar :is(a, button) {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: flex-start;
-  min-height: 48px;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background-color: transparent;
-  color: var(--text);
-  font: 400 var(--text-label) / 1.4 var(--font-sans);
-  text-align: start;
-  text-decoration: none;
-}
-
 /* An icon beside the words of a row has one size and never shrinks. */
-:is(.menu :is(button, a), .side-bar :is(a, button), .list-row, .banner, .toast) > svg {
+:is(.menu :is(button, a), .list-row, .banner, .toast) > svg {
   flex: none;
   width: 24px;
   height: 24px;
@@ -1275,7 +1260,7 @@ progress::-moz-progress-bar {
 
 /* States ------------------------------------------------------------------ */
 
-:is(.chip, .segmented > *, .list-row, .menu :is(button, a), .side-bar :is(a, button), .icon-btn):is(
+:is(.chip, .segmented > *, .list-row, .menu :is(button, a), .icon-btn):is(
     [aria-pressed="true"],
     [aria-selected="true"],
     [aria-checked="true"],
@@ -1314,8 +1299,7 @@ progress::-moz-progress-bar {
       .tap,
       .segmented > *,
       .tabs > *,
-      .menu :is(button, a),
-      .side-bar :is(a, button)
+      .menu :is(button, a)
     ):hover:not(:disabled, [aria-disabled="true"]) {
     background-image: linear-gradient(
       color-mix(in srgb, currentcolor 8%, transparent),
