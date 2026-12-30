@@ -23,6 +23,30 @@ if ! flock -n 9; then
   exit 0
 fi
 
+# yay keeps every version it ever built or downloaded: flutter-bin alone was
+# 36 GB (2026-12-30). Of each package the newest build stays, and a source
+# archive goes a day after its download. The PKGBUILD clones stay.
+# A running yay or makepkg may still need its files: then the next run prunes.
+prune_yay_cache() {
+  sudo -u "$ACTUAL_USER" -H /bin/bash -s 2>&1 9>&- << 'PRUNE' | tee -a "$LOG_FILE" > /dev/null 9>&-
+set -euo pipefail
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/yay"
+[[ -d "$cache" ]] || exit 0
+if pgrep -u "$(id -u)" -x 'yay|makepkg' > /dev/null; then exit 0; fi
+before=$(du -sm "$cache" 2> /dev/null | cut -f1 || true)
+for dir in "$cache"/*/; do
+  /usr/bin/paccache -rqk1 -c "$dir" > /dev/null || echo "paccache failed in $dir"
+  [[ -e "$dir/.git" ]] || continue
+  cd "$dir"
+  while IFS= read -r -d '' file; do
+    [[ "$file" == */* || "$file" == *.pkg.tar.* ]] ||
+      find "./$file" -maxdepth 0 -type f -size +1M -ctime +0 -delete
+  done < <(git ls-files -z --others)
+done
+echo "yay cache: $before MB -> $(du -sm "$cache" 2> /dev/null | cut -f1 || true) MB"
+PRUNE
+}
+
 log_msg "=== Automatic System Update Started ==="
 
 # --- Official repository update (pacman) ---
@@ -42,6 +66,7 @@ if command -v /usr/bin/yay > /dev/null 2>&1; then
   else
     log_msg "yay AUR update failed (exit $?)"
   fi
+  prune_yay_cache || log_msg "yay cache prune failed (exit $?)"
 else
   log_msg "yay not found, skipping AUR updates"
 fi
