@@ -156,6 +156,43 @@ types c
 leave
 until_true "it does not end with the config gone" ends $!
 
+# popup <command...>: a popup window, whose window id goes to $id.
+popup() {
+	"$PREFIX/bin/terminator-fast" --popup calc "A sum" 600x200 "$@" 2>>"$TMP_DIR/err" &
+	pid=$!
+	until_true "no popup" has_windows 1
+	until_true "the popup has no keyboard" has_keyboard
+	id=$(xdotool getactivewindow)
+	[[ $(xdotool getwindowname "$id") == "A sum" ]] || fail "the popup is called $(xdotool getwindowname "$id")"
+	[[ $(i3-msg -t get_tree) == *'"window_role":"calc"'* ]] || fail "the popup has no role"
+}
+
+echo "- a popup: its own command, no Python, and the keys for copy and paste"
+popup bash
+types p
+[[ $(cut -d' ' -f1 p) == "$pid" ]] || fail "the command of the popup is not of $pid but: $(cat p)"
+grep -q libpython "/proc/$pid/maps" && fail "the popup loads Python"
+leave
+until_true "the popup does not end with its command" ends "$pid"
+wait "$pid" || fail "the popup ended with $?"
+popup sh -c 'cat >pasted'
+sleep 0.3
+xdotool type "ab"
+sleep 0.3
+xdotool mousemove --window "$id" 8 10 click --repeat 2 --delay 50 1
+xdotool key ctrl+shift+c ctrl+shift+v Return
+until_true "copy and paste give: $(cat pasted)" grep -qx abab pasted
+i3-msg kill >/dev/null
+until_true "the popup does not close" ends "$pid"
+
+echo "- a popup with no look: the real Terminator shows the same"
+mv "$LOOK" "$TMP_DIR/look"
+popup bash
+types p
+leave
+until_true "the real popup does not end" ends "$pid"
+mv "$TMP_DIR/look" "$LOOK"
+
 echo "- the takeover fails, early or late: the window goes on as a plain one"
 cp "$LOOK" "$TMP_DIR/look"
 for broken in 's/^main()$/raise SystemExit(3)/' 's/^main()$/main(/' \

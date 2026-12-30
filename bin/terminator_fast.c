@@ -12,6 +12,10 @@
  * 3. With any argument, or when the look of the last start is unknown or not a
  *    plain window, Terminator makes its own window as always.
  *
+ * terminator-fast --popup ROLE TITLE WIDTHxHEIGHT COMMAND... shows one small
+ * window with the same look for one command (the calculator of $mod+c). It stays
+ * a plain one: no Python, no splits. Ctrl+Shift+C and Ctrl+Shift+V copy and paste.
+ *
  * Nothing stays in RAM while no terminal is open.
  * setup/terminator_fast.sh builds and installs it.
  */
@@ -38,6 +42,7 @@ static gint64 changed; /* when the shell last wrote something */
 static GTypeClass *plain_class;
 static char *uuid, *bus_name;
 static GKeyFile *look;
+static char **popup; /* role, title, size, command... */
 
 /* ---- what terminator_fast.py calls ---- */
 
@@ -62,7 +67,13 @@ EXPORT int tf_adopt_window(GType type) {
     return 1;
 }
 
-static void on_exit_of_shell(VteTerminal *t, int status, gpointer data) { _exit(0); }
+/* The end of gtk_main() hands copied text to the clipboard manager. */
+static void leave(void) {
+    if (!gtk_main_level()) _exit(0);
+    gtk_main_quit();
+}
+
+static void on_exit_of_shell(VteTerminal *t, int status, gpointer data) { leave(); }
 
 static gboolean on_close(GtkWidget *w, GdkEvent *e, gpointer data) {
     /* Like Terminator: the shell gets time to save its history. */
@@ -75,7 +86,19 @@ static gboolean on_close(GtkWidget *w, GdkEvent *e, gpointer data) {
             g_usleep(20000);
         }
     }
-    _exit(0);
+    leave();
+    return TRUE;
+}
+
+static gboolean on_popup_key(GtkWidget *w, GdkEventKey *key, gpointer data) {
+    if ((key->state & gtk_accelerator_get_default_mod_mask()) != (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) return FALSE;
+    if (gdk_keyval_to_lower(key->keyval) == GDK_KEY_c)
+        vte_terminal_copy_clipboard_format(VTE_TERMINAL(vte), VTE_FORMAT_TEXT);
+    else if (gdk_keyval_to_lower(key->keyval) == GDK_KEY_v)
+        vte_terminal_paste_clipboard(VTE_TERMINAL(vte));
+    else
+        return FALSE;
+    return TRUE;
 }
 
 static void on_title(VteTerminal *t, gpointer data) {
@@ -169,8 +192,9 @@ static void start_shell(void) {
                    g_strdup_printf("PWD=%s", cwd), g_strdup_printf("TERMINATOR_UUID=urn:uuid:%s", uuid),
                    g_strdup_printf("TERMINATOR_DBUS_NAME=%s", bus_name), "TERMINATOR_DBUS_PATH=" BUS_PATH,
                    g_strdup_printf("WINDOWID=%lu", GDK_WINDOW_XID(gtk_widget_get_window(window))), NULL};
-    vte_terminal_spawn_async(VTE_TERMINAL(vte), VTE_PTY_DEFAULT, cwd, argv, env, G_SPAWN_FILE_AND_ARGV_ZERO, NULL,
-                             NULL, NULL, -1, NULL, on_spawned, NULL);
+    vte_terminal_spawn_async(VTE_TERMINAL(vte), VTE_PTY_DEFAULT, cwd, popup ? popup + 3 : argv, env,
+                             popup ? G_SPAWN_SEARCH_PATH : G_SPAWN_FILE_AND_ARGV_ZERO, NULL, NULL, NULL, -1, NULL,
+                             on_spawned, NULL);
 }
 
 static void show_window(void) {
@@ -183,9 +207,17 @@ static void show_window(void) {
     GdkScreen *screen = gtk_widget_get_screen(window);
     GdkVisual *rgba = gdk_screen_get_rgba_visual(screen);
     if (rgba && gdk_screen_is_composited(screen)) gtk_widget_set_visual(window, rgba);
-    gtk_window_set_title(GTK_WINDOW(window), "terminator");
+    gtk_window_set_title(GTK_WINDOW(window), popup ? popup[1] : "terminator");
 
     vte = vte_terminal_new();
+    if (popup) {
+        int width = 0, height = 0;
+        if (sscanf(popup[2], "%dx%d", &width, &height) == 2)
+            gtk_window_set_default_size(GTK_WINDOW(window), width, height);
+        gtk_window_set_role(GTK_WINDOW(window), popup[0]);
+        vte_terminal_set_audible_bell(VTE_TERMINAL(vte), FALSE);
+        g_signal_connect(window, "key-press-event", G_CALLBACK(on_popup_key), NULL);
+    }
     VteTerminal *t = VTE_TERMINAL(vte);
     PangoFontDescription *desc = pango_font_description_from_string(font ? font : "Mono 10");
     vte_terminal_set_font(t, desc);
@@ -213,7 +245,7 @@ static void show_window(void) {
     gtk_container_add(GTK_CONTAINER(window), box);
 
     g_signal_connect(vte, "child-exited", G_CALLBACK(on_exit_of_shell), NULL);
-    g_signal_connect(vte, "window-title-changed", G_CALLBACK(on_title), NULL);
+    if (!popup) g_signal_connect(vte, "window-title-changed", G_CALLBACK(on_title), NULL);
     g_signal_connect(window, "delete-event", G_CALLBACK(on_close), NULL);
     gulong draw = g_signal_connect_after(vte, "draw", G_CALLBACK(on_draw), NULL);
     gtk_widget_grab_focus(vte);
@@ -222,6 +254,7 @@ static void show_window(void) {
     g_timeout_add(400, on_too_long, NULL);
     while (!painted || !spawned) gtk_main_iteration_do(TRUE);
     g_signal_handler_disconnect(vte, draw);
+    if (popup) return;
 
     /* Loading Terminator holds up the window for moments at a time. The prompt
      * comes first: go on once the shell wrote something and then was quiet. */
@@ -245,8 +278,22 @@ static gboolean ask_running_terminator(void) {
     return reply != NULL;
 }
 
+static int real_popup(void) {
+    GPtrArray *args = g_ptr_array_new();
+    char *options[] = {TERMINATOR, "-u", g_strconcat("--role=", popup[0], NULL), "-T", popup[1],
+                       g_strconcat("--geometry=", popup[2], NULL), "-x"};
+    for (gsize i = 0; i < G_N_ELEMENTS(options); i++) g_ptr_array_add(args, options[i]);
+    for (char **word = popup + 3; *word; word++) g_ptr_array_add(args, *word);
+    g_ptr_array_add(args, NULL);
+    execv(TERMINATOR, (char **)args->pdata);
+    return 127;
+}
+
 int main(int argc, char **argv) {
-    if (argc > 1 || g_getenv("TERMINATOR_FAST_OFF")) {
+    gboolean off = g_getenv("TERMINATOR_FAST_OFF") != NULL;
+    if (argc > 5 && g_str_equal(argv[1], "--popup")) popup = argv + 2;
+    if (popup && off) return real_popup();
+    if (!popup && (argc > 1 || off)) {
         argv[0] = TERMINATOR;
         execv(TERMINATOR, argv);
         return 127;
@@ -254,7 +301,7 @@ int main(int argc, char **argv) {
     char *screenless = g_strdup(g_getenv("DISPLAY") ? g_getenv("DISPLAY") : "");
     screenless[strcspn(screenless, ".")] = 0;
     bus_name = g_strconcat(BUS_BASE, g_compute_checksum_for_string(G_CHECKSUM_MD5, screenless, -1), NULL);
-    if (ask_running_terminator()) return 0;
+    if (!popup && ask_running_terminator()) return 0;
 
     char cwd[2];
     if (getcwd(cwd, sizeof cwd) && g_str_equal(cwd, "/")) (void)!chdir(g_get_home_dir());
@@ -262,6 +309,7 @@ int main(int argc, char **argv) {
     g_set_prgname("terminator");
     char *path = g_build_filename(g_get_user_cache_dir(), "terminator-fast", "look", NULL);
     gboolean fast = load_look(path);
+    if (popup && !fast) return real_popup();
     if (fast) {
         gdk_set_allowed_backends("x11");
         if (!gtk_init_check(NULL, NULL)) return 1;
@@ -269,6 +317,7 @@ int main(int argc, char **argv) {
         uuid = g_uuid_string_random();
         show_window();
     }
+    if (popup) tf_plain();
 
     /* libpython3.so stands for the Python of today: no rebuild after an update. */
     void *python = dlopen("libpython3.so", RTLD_NOW | RTLD_GLOBAL);

@@ -289,6 +289,7 @@ bash setup/terminator_fast.sh
 This script builds `terminator-fast`, which `i3` starts on `super+Return`.
 It shows the window first, and then it loads Terminator into it.
 It takes no RAM while you have no such window.
+It shows the small sum window on `super+c` too.
 
 ## One script sets up the tool
 
