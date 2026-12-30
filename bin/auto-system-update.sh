@@ -47,7 +47,36 @@ echo "yay cache: $before MB -> $(du -sm "$cache" 2> /dev/null | cut -f1 || true)
 PRUNE
 }
 
+# Linux is held at 7.3.9: from 7.3.11 on nouveau kills the X server, and its
+# BAR2 commits are the likely cause (2026-12-30). A later stable release whose
+# changelog fixes or reverts one of them ends the hold, just before pacman
+# runs. Any other linux version or IgnorePkg line is not this hold.
+# With no such release, or no network, the hold stays.
+readonly PACMAN_CONF="${PACMAN_CONF:-/etc/pacman.conf}"
+readonly KERNEL_LOGS="${KERNEL_LOGS:-https://cdn.kernel.org/pub/linux/kernel/v7.x}"
+readonly KERNEL_FIX='(Fixes:|This reverts commit) (4ffab70118f8|637a262b6596|41f000256e95|5a2bbd676aa9|337cfdbbec11)'
+
+release_kernel_hold() {
+  local version minor patch from hits
+  [[ "$(/usr/bin/pacman -Q linux 2> /dev/null 9>&-)" == "linux 7.3.9.arch1-1" ]] || return 0
+  grep -qE '^IgnorePkg.* linux linux-headers$' "$PACMAN_CONF" || return 0
+  version=$(LC_ALL=C /usr/bin/pacman -Si linux 2> /dev/null 9>&- | sed -n 's/^Version *: *//p' | head -n 1)
+  [[ "$version" =~ ^7\.([0-9]+)(\.([0-9]+))?\.arch ]] || return 0
+  minor=${BASH_REMATCH[1]} patch=${BASH_REMATCH[3]:-0} from=1
+  ((minor > 3)) || from=12
+  for ((; patch >= from; patch--)); do
+    hits=$(curl -fsS -m 120 "$KERNEL_LOGS/ChangeLog-7.$minor.$patch" 2> /dev/null 9>&- | grep -cE "$KERNEL_FIX") || true
+    ((${hits:-0} > 0)) || continue
+    sed -i -E '/^IgnorePkg/ s/ linux linux-headers$//' "$PACMAN_CONF"
+    log_msg "kernel hold ended: linux 7.$minor.$patch fixes the nouveau BAR2 change"
+    return 0
+  done
+  log_msg "kernel hold stays at 7.3.9: no nouveau BAR2 fix up to linux $version"
+}
+
 log_msg "=== Automatic System Update Started ==="
+
+release_kernel_hold || log_msg "kernel hold check failed (exit $?)"
 
 # --- Official repository update (pacman) ---
 log_msg "Running pacman -Syuu --noconfirm ..."

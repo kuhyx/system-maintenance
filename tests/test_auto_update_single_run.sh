@@ -22,6 +22,7 @@ trap 'pkill -KILL -f "$tmp/" || true; rm -rf "$tmp"' EXIT
 # exec -a keeps $tmp in the name of the sleep, so the cleanup finds it.
 cat >"$tmp/pacman" <<STUB
 #!/bin/bash
+[[ "\$1" == -Syuu ]] || exit 0 # only an update counts as a run
 echo run >>"$tmp/ran"
 exec -a "$tmp/pacman" sleep "\$(<"$tmp/secs")"
 STUB
