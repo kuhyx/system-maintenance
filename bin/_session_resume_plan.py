@@ -53,6 +53,27 @@ def reopen_cmdline(cmd: list[str]) -> list[str]:
     return [cmd[0], flag, *cmd[1:]]
 
 
+def without_games(windows: list[dict]) -> list[dict]:
+    """WINDOWS without the games, and Steam once, started plainly.
+
+    Steam that once started a game keeps that in its command ("-applaunch 730"), so on
+    2026-12-30 each display crash started CS2 again (kuhy: "cs2 starts on its own").
+    Its window belongs to steamwebhelper, which does nothing when started alone."""
+    def name(w: dict) -> str:
+        return os.path.basename((w.get("cmdline") or [""])[0])
+
+    steams = [w for w in windows if name(w) in ("steam", "steamwebhelper")]
+    keep = next((w for w in steams if w["kind"] == "app"), steams[0] if steams else None)
+    out = []
+    for w in windows:
+        if w is keep:
+            quiet = [] if w["kind"] == "app" else ["-silent"]
+            out.append({**w, "cmdline": ["/usr/bin/steam", *quiet], "cwd": None})
+        elif w not in steams and "/steamapps/common/" not in (w.get("cmdline") or [""])[0].replace("\\", "/"):
+            out.append(w)
+    return out
+
+
 def own_scope(argv: list[str], env: dict) -> list[str]:
     """argv started in a systemd user scope of its own, when systemd-run is there.
 
@@ -116,7 +137,7 @@ def restore_plan(snap: dict, *, now: float, shell: str) -> list[Step]:
         return []
     note = snap.get("note", CONTINUE)
     steps: list[Step] = []
-    for w in snap.get("windows", []):
+    for w in without_games(snap.get("windows", [])):
         if w["kind"] == "terminator":
             steps.append(Step("terminator", w["workspace"], ["terminator"], wait_class="Terminator",
                               payload=terminator_json(w, shell, note)))
