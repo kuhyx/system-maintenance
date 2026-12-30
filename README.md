@@ -75,6 +75,12 @@ If X does not work by then, the PC reboots into the next try.
 A kernel panic reboots the PC after 10 seconds.
 A hard hang stops the hardware watchdog, and the board resets after 2 minutes.
 
+This PC keeps `linux` 7.3.9 for now.
+On 7.3.11, `nouveau` killed X 6 times in 2 days.
+On 7.3.9, `nouveau` killed X 0 times in 4 days.
+The `IgnorePkg` line in `/etc/pacman.conf` holds `linux` and `linux-headers`.
+You can drop both names once `nouveau` gets a fix.
+
 If all of that fails, the SystemRescue stick (label `RESCUE1102`) helps.
 Its first boot menu item runs `rescue/restore.sh` by itself.
 That script makes `linux` the default kernel.
