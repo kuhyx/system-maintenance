@@ -24,7 +24,8 @@ def proc():
 
 
 @pytest.fixture
-def profile(tmp_path: Path, proc) -> Path:
+def profile(tmp_path: Path, proc, monkeypatch) -> Path:
+    monkeypatch.setattr(hr, "HOSTS", tmp_path / "hosts")
     d = tmp_path / "net.imput.helium"
     d.mkdir()
     os.symlink(f"my-pc-{proc.pid}", d / "SingletonLock")
@@ -80,6 +81,19 @@ def test_stale_after_a_change_of_flags_or_extension(tmp_path, profile, proc):
         with pytest.MonkeyPatch.context() as m:
             m.setattr(Path, "lstat", lstat)
             assert hr.is_stale(proc.pid, flags, profile), changed
+
+
+def test_stale_after_a_new_block_list(tmp_path, profile, proc):
+    flags = tmp_path / "none.conf"
+    assert not hr.is_stale(proc.pid, flags, profile)
+    hr.HOSTS.write_text("0.0.0.0 example.com\n")
+    os.utime(hr.HOSTS, (time.time() - 60,) * 2)
+    age(profile, -30)
+    # The guard touches the file (new ctime), but the list is the old one.
+    hr.HOSTS.chmod(0o644)
+    assert not hr.is_stale(proc.pid, flags, profile)
+    hr.HOSTS.write_text("0.0.0.0 example.com\n0.0.0.0 example.org\n")
+    assert hr.is_stale(proc.pid, flags, profile)
 
 
 def test_a_file_written_into_an_extension_folder_is_no_update(tmp_path, profile, proc):

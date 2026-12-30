@@ -7,6 +7,8 @@ window in ~50 ms, and its first window brings back the tabs of last time.
 This program starts Helium hidden when none runs. While Helium has no window
 it also restarts it after an update of Helium, of its flags or of an
 extension: a hidden browser would else run the old version for days.
+A new block list counts too: a site that was open keeps its connection, and
+loaded 330 s after its block (2026-12-30). A Helium that ends drops it.
 It never ends a Helium that has a window. systemd/helium-resident.service
 runs it; bin/browser-preexec-wrapper.sh asks the running Helium for a window.
 """
@@ -27,6 +29,7 @@ PROFILE = CONFIG / "net.imput.helium"
 FLAGS = CONFIG / "helium-browser-flags.conf"
 BINARY = "/opt/helium-browser-bin/helium"
 LAUNCHER = "/usr/local/bin/helium-browser"
+HOSTS = Path("/etc/hosts")
 PACMAN_LOCK = Path("/var/lib/pacman/db.lck")
 # Both flags are needed, and background_mode in Local State too (measured:
 # with any one of the three missing, Helium ends when it has no window).
@@ -62,10 +65,13 @@ def extension_files(flags: Path = FLAGS) -> list[Path]:
 
 
 def is_stale(pid: int, flags: Path = FLAGS, profile: Path = PROFILE) -> bool:
-    """Whether Helium, its flags or an extension changed since PID started."""
+    """Whether Helium, its flags, an extension or the block list changed since PID started."""
     if os.readlink(f"/proc/{pid}/exe").endswith(" (deleted)"):
         return True
     since = started_at(profile)
+    # mtime: the guard of the file sets its flags again, which moves the ctime.
+    if HOSTS.exists() and HOSTS.stat().st_mtime > since:
+        return True
     for path in [flags, *extension_files(flags)]:
         try:
             # lstat: LeechBlock's folder is a link that moves to the new
@@ -171,7 +177,7 @@ def end_if_stale(pid: int) -> None:
     # The count comes last: a window that opens now must be seen.
     if env is None or window_count(env) != 0:
         return
-    print("Helium, its flags or an extension changed: restart it, it has no window", flush=True)
+    print("Helium, its flags, an extension or the block list changed: restart it, it has no window", flush=True)
     os.kill(pid, signal.SIGTERM)
     wait_for_end(pid, 20)
 
