@@ -197,7 +197,6 @@ libmpcdec
 libpulse
 libqalculate
 libraw
-librewolf
 librist
 libstatgrab
 libvoikko

@@ -73,7 +73,7 @@ if ((hosts_install_rc != 0)); then
 fi
 
 # Only Chromium-family browsers understand --enable-logging/--v; everything else
-# (firefox, librewolf) is exec'd unchanged so this wrapper stays generic.
+# (firefox, helium) is exec'd unchanged so this wrapper stays generic.
 is_chromium_family() {
 	case "$prog_name" in
 	thorium-browser | google-chrome | google-chrome-stable | chromium | brave | brave-browser | vivaldi-stable)

@@ -18,17 +18,15 @@ export HOME="$TMP_DIR/home" SYSROOT="$TMP_DIR/root" CRX_URL="file://$TMP_DIR/ext
 unset XDG_CONFIG_HOME
 INI="$HOME/.config/keepassxc/keepassxc.ini"
 EXTERNAL="$SYSROOT/usr/share/chromium/extensions/oboonakemofpalcgghocfoadofidjkkk.json"
-POLICY="$SYSROOT/etc/librewolf/policies/policies.json"
+CHROMIUM_HOST="$SYSROOT/etc/chromium/native-messaging-hosts/org.keepassxc.keepassxc_browser.json"
 mkdir -p "$HOME/.config/keepassxc" "$SYSROOT/usr/bin"
 
 bash "$SETUP" check >/dev/null || fail "a PC with no KeePassXC needs nothing"
 
 printf '#!/bin/sh\n' >"$SYSROOT/usr/bin/keepassxc-proxy"
 chmod +x "$SYSROOT/usr/bin/keepassxc-proxy"
-mkdir -p "$SYSROOT/usr/lib/librewolf" "$(dirname "$POLICY")"
 printf '[Browser]\nCustomProxyLocation=\nEnabled=false\n\n[GUI]\nEnabled=false\n' >"$INI"
 chmod 600 "$INI"
-echo '{"policies":{"WebsiteFilter":{"Block":["x"]},"ExtensionSettings":{"other@x":{"a":1}}}}' >"$POLICY"
 
 if bash "$SETUP" check >/dev/null; then fail "check must see that nothing is in place"; fi
 
@@ -45,9 +43,8 @@ bash "$SETUP" check || fail "check must pass after the set-up"
 	fail "only the switch in [Browser] may change: $(cat "$INI")"
 [[ "$(stat -c %a "$INI")" == 600 ]] || fail "the settings must stay private"
 [[ "$(jq -r .external_version "$EXTERNAL")" == 1.2.3 ]] || fail "Chromium needs the version of the file"
-jq -e '.policies | .WebsiteFilter.Block == ["x"] and .ExtensionSettings["other@x"].a == 1
-	and .ExtensionSettings["keepassxc-browser@keepassxc.org"].installation_mode == "normal_installed"' \
-	"$POLICY" >/dev/null || fail "the policy must keep the rules of the blockers"
+jq -e '.type == "stdio" and .allowed_origins == ["chrome-extension://oboonakemofpalcgghocfoadofidjkkk/"]' \
+	"$CHROMIUM_HOST" >/dev/null || fail "the extension must be allowed to start keepassxc-proxy"
 
 cp "$INI" "$TMP_DIR/before.ini"
 bash "$SETUP" >/dev/null

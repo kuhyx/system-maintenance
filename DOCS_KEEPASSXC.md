@@ -5,7 +5,7 @@ bash setup/keepassxc_browser.sh
 ```
 
 This script lets each browser talk to KeePassXC.
-It adds one part to Helium, Chromium and LibreWolf.
+It adds one part to Helium and Chromium.
 Then you do two things, once.
 
 - You press `Ctrl+Q` in KeePassXC, then `super+p`.
