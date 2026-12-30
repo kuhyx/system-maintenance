@@ -2,6 +2,9 @@
 # [site_app]: the browser version served at kuhy.duckdns.org/apps
 # (rules: ~/src/utils/site_app/CLAUDE.md).
 
+[one_word]
+names = ["System maintenance"]
+
 [site_app]
 name = "system-maintenance"
 title = "System maintenance"

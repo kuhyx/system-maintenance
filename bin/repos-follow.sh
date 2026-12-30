@@ -62,10 +62,10 @@ install_news() {
 # button opens a terminal. A unit of its own keeps it after this script ends.
 show_waiting() {
     local run="bash $SELF_REPO/run_all.sh install"
-    notify-send -t 0 "Updates wait for you" "$1"$'\n'"In a terminal: $run" 2>/dev/null && return 0
+    notify-send -t 0 "⬆ Updates" "$1"$'\n'"⌨ $run" 2>/dev/null && return 0
     systemctl --user stop repos-follow-bar.service 2>/dev/null
     systemd-run --user --collect --quiet --unit=repos-follow-bar i3-nagbar -t warning \
-        -m "Updates wait for you: ${1:0:160}" -b "Run them" "$run; read -rp 'Enter closes this.'" ||
+        -m "⬆ Updates: ${1:0:160}" -b "Run" "$run; read -rp 'Enter closes this.'" ||
         say "no way to show this on the screen"
 }
 

@@ -113,6 +113,6 @@ toggle
 i3-msg '[class="(?i)mpv"] fullscreen enable global' >/dev/null
 toggle
 is keepassxc "__i3_scratch 0 user_on false" "a film on every screen: it stays hidden"
-grep -q 'full-screen film' "$TMP_DIR/notes" || fail "it must say why nothing opens"
+grep -q 'Fullscreen' "$TMP_DIR/notes" || fail "it must say why nothing opens"
 
 echo "PASS: KeePassXC opens beside the film and hides again"

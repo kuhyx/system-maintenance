@@ -147,7 +147,7 @@ def main(action: str) -> int:
 
     if goal is None:
         subprocess.run(
-            ["notify-send", "KeePassXC", "A full-screen film is on every screen."],
+            ["notify-send", "KeePassXC", "🎬 Fullscreen"],
             check=False,
         )
         return 0

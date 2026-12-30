@@ -2,6 +2,8 @@
 # The tests import bin/'s modules by bare name; tests/conftest.py puts that
 # directory on sys.path.
 testpaths = ["tests"]
+# Named test files are light (no build, under 0.5 GB), so they take the build lock's small lane.
+# buildlock: small pytest
 
 [tool.coverage.run]
 branch = true

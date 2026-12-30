@@ -25,7 +25,7 @@ let state = { tab: 'tidy', listing: null, settings: { ...DEFAULTS }, manager: 'p
 try { state = { ...state, ...JSON.parse(localStorage.getItem('state') || '{}') }; } catch { /* start fresh */ }
 const save = () => {
   try { localStorage.setItem('state', JSON.stringify(state)); }
-  catch { $('status').textContent = 'Too large to save in this browser; it stays until you close the page.'; }
+  catch { $('status').textContent = '⚠ Unsaved'; }
 };
 
 let call = null;
@@ -43,7 +43,7 @@ function listing(out, title, items) {
   if (!items.length) return;
   const ul = document.createElement('ul');
   ul.append(...items.slice(0, 500).map((t) => node('li', t)));
-  if (items.length > 500) ul.append(node('li', `… and ${items.length - 500} more`));
+  if (items.length > 500) ul.append(node('li', `… +${items.length - 500}`));
   out.append(node('h3', `${title} (${items.length})`), ul);
 }
 
@@ -51,14 +51,14 @@ function showTidy() {
   const out = $('tidy-out');
   out.replaceChildren();
   if (!call) return;
-  if (!listingText().trim()) { out.append(node('p', 'Paste a listing, open a file or pick a folder.')); return; }
+  if (!listingText().trim()) { out.append(node('p', '📭 Empty')); return; }
   const r = call('tidy', listingText(), state.settings, Date.now() / 1000);
-  if (r.bad) out.append(node('p', `${r.bad} line(s) could not be read and were left out.`));
-  listing(out, 'Would move', r.moves.map((m) => m.dst ? `${m.src} → ${m.dst}` : `${m.src} → removed (empty folders only)`));
-  if (!r.moves.length) out.append(node('p', 'Nothing would move.'));
-  listing(out, 'Left alone, with the reason', r.skipped);
-  listing(out, 'Stays', r.stays.map((n) => `~/${n}`));
-  if (r.report) out.append(node('h3', 'home-tidy check'), node('pre', r.report));
+  if (r.bad) out.append(node('p', `⚠ Unreadable: ${r.bad}`));
+  listing(out, '➡ Moves', r.moves.map((m) => m.dst ? `${m.src} → ${m.dst}` : `${m.src} → 🗑 ∅`));
+  if (!r.moves.length) out.append(node('p', '✓ Tidy'));
+  listing(out, '⏸ Skipped', r.skipped);
+  listing(out, '📌 Stays', r.stays.map((n) => `~/${n}`));
+  if (r.report) out.append(node('h3', '🔍 home-tidy'), node('pre', r.report));
 }
 
 function showPackages() {
@@ -71,30 +71,37 @@ function showPackages() {
   lastPlan = null;
   $('remember').disabled = true;
   if (!call) return;
-  if (!box.installed.trim()) { out.append(node('p', box.last ? 'Sync remembered. Next time, paste the fresh output of the command above.' : 'Paste what is installed to see the plan.')); return; }
+  if (!box.installed.trim()) { out.append(node('p', box.last ? '✓ Remembered' : '📭 Empty')); return; }
   const r = call('packages', name, box.installed, box.listed, state.patterns, box.last);
   lastPlan = r;
   $('remember').disabled = false;
-  out.append(node('p', r.first
-    ? 'First sync on this PC: it only installs what is missing. Nothing is removed or added to the list.'
-    : 'Compared with the last sync on this PC.'));
-  listing(out, 'Install', r.install);
-  listing(out, 'Remove', r.remove);
-  listing(out, 'Add to the shared list', r.added);
-  listing(out, 'Drop from the shared list', r.dropped);
-  listing(out, 'Only on this PC', r.extra);
-  if (r.commands.length) out.append(node('h3', 'Commands'), node('pre', r.commands.join('\n')));
-  else out.append(node('p', 'In sync: no commands to run.'));
+  // A first sync only installs: nothing is removed or added to the list.
+  if (r.first) out.append(node('p', '🆕 First'));
+  listing(out, '⬇ Install', r.install);
+  listing(out, '🗑 Remove', r.remove);
+  listing(out, '➕ Shared', r.added);
+  listing(out, '➖ Shared', r.dropped);
+  listing(out, '💻 Extra', r.extra);
+  if (r.commands.length) out.append(node('h3', '⌨ Commands'), node('pre', r.commands.join('\n')));
+  else out.append(node('p', '✓ Synced'));
 }
 
 function showToml() {
   if (call) $('toml').textContent = call('toml', state.settings);
   $('download').disabled = !call;
 }
+// A pressed "Sample" says that what is on the page is invented.
+function markSample() {
+  const box = state.boxes[state.manager];
+  const made = sampleBoxes()[state.manager];
+  $('sample').setAttribute('aria-pressed', state.listing === null);
+  $('pkg-sample').setAttribute('aria-pressed', box.installed === made.installed && box.listed === made.listed);
+}
 const views = { tidy: showTidy, pkg: showPackages, timers: showToml };
 const refresh = () => {
+  markSample();
   try { views[state.tab](); }
-  catch (e) { $('status').textContent = `Could not plan this: ${String(e.message).trim().split('\n').pop()}`; return; }
+  catch (e) { $('status').textContent = `⚠ Error: ${String(e.message).trim().split('\n').pop()}`; return; }
   if (call) $('status').textContent = '';
 };
 let timer = 0;
@@ -202,4 +209,4 @@ async function boot() {
 
 wire();
 fill();
-boot().catch((e) => { $('status').textContent = `Python did not load: ${e.message}. Reload the page.`; });
+boot().catch((e) => { $('status').textContent = `⚠ Python: ${e.message} ↻`; });

@@ -143,7 +143,7 @@ if ((${#FAILURES[@]} > 0)); then
   log_message "=== Periodic System Maintenance FAILED (${#FAILURES[@]} failure(s)) ==="
   echo "✗ Periodic system maintenance FAILED with ${#FAILURES[@]} failure(s):" >&2
   printf '  - %s\n' "${FAILURES[@]}" >&2
-  notify_user "⚠ System maintenance FAILED" \
+  notify_user "❌ Maintenance" \
     "$(printf '%s\n' "${FAILURES[@]}")
 
 journalctl -p err -t periodic-system-maintenance"
