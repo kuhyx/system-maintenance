@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep the files of Helium in RAM
+
+[Service]
+ExecStart=/usr/local/bin/pin-app-files
+User=kuhy
+LimitMEMLOCK=2G
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
