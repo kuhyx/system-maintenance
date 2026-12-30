@@ -10,7 +10,7 @@ bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               browser-preexec-wrapper.sh, gpu-hang-recover.sh, x-guard.sh,
               boot-tries-reset.sh, x-boot-check.sh, planned-reboot.sh,
               changebrightness.sh (the brightness keys of sxhkd),
-              terminator-fast.sh (opens a Terminator window for i3),
+              terminator_fast.c + terminator_fast.py (open Terminator fast),
               pin_app_files.py (keeps the files of Helium in RAM),
               helium_resident.py (keeps Helium ready with no window),
               BetterDiscord.sh (starts the BetterDiscord installer),
@@ -279,6 +279,16 @@ This script keeps Helium in RAM, with no window.
 So a click shows a window at once.
 The first window brings back your last tabs.
 It takes some RAM all the time.
+
+## Terminator shows a window at once
+
+```bash
+bash setup/terminator_fast.sh
+```
+
+This script builds `terminator-fast`, which `i3` starts on `super+Return`.
+It shows the window first, and then it loads Terminator into it.
+It takes no RAM while you have no such window.
 
 ## One script sets up the tool
 
