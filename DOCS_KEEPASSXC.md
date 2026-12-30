@@ -19,4 +19,8 @@ The `super+p` key shows KeePassXC, and the same key hides it.
 It puts the window on the screen to the right.
 If a film fills that screen, the window takes the left one.
 If a film fills each screen, you get a note and no window.
-`bin/keepassxc_toggle.py` does this for the `i3` config of `testsAndMisc`.
+`bin/keepassxc_key.sh` does this for the `i3` config of `testsAndMisc`.
+
+KeePassXC shows an empty window first.
+You can type your password at once.
+`setup/fast_apps.sh` sets that up.

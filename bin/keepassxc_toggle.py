@@ -3,6 +3,8 @@
 
 ``toggle`` is the key ($mod+p): it shows the window, or hides it and gives the
 focus back. ``place`` is the i3 rule for a window that has just opened.
+``remember`` is for ``keepassxc_key.sh``, which has just started KeePassXC: it
+keeps which window had the focus before.
 
 The window goes to the rightmost screen that shows no full-screen mpv. It gets
 there with ``move container to workspace``: ``scratchpad show`` would first end
@@ -107,6 +109,22 @@ def focus_file() -> Path:
     return Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "keepassxc-toggle-focus"
 
 
+def program() -> str:
+    """The quick start of ``setup/fast_apps.sh``, or else the plain one."""
+    fast = Path.home() / ".local/bin/keepassxc"
+    return str(fast) if os.access(fast, os.X_OK) else "keepassxc"
+
+
+def remember() -> int:
+    """Keep the focus of the tree that ``keepassxc_key.sh`` saved."""
+    saved = focus_file().with_name("keepassxc-toggle-tree")
+    tree = json.loads(saved.read_text(encoding="utf-8") or "null") or {}
+    saved.unlink()
+    focused = next((w["id"] for w in windows(tree) if w["focused"]), "")
+    focus_file().write_text(str(focused), encoding="utf-8")
+    return 0
+
+
 def main(action: str) -> int:
     """Run ``toggle`` or ``place``."""
     tree = i3("-t", "get_tree")
@@ -160,11 +178,11 @@ def main(action: str) -> int:
     else:
         # Not running, or closed to the tray: a second start opens its window,
         # and the i3 rule places it.
-        subprocess.Popen(["keepassxc"], start_new_session=True)
+        subprocess.Popen([program()], start_new_session=True)
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2 or sys.argv[1] not in ("toggle", "place"):
-        sys.exit("usage: keepassxc_toggle.py toggle|place")
-    sys.exit(main(sys.argv[1]))
+    if len(sys.argv) != 2 or sys.argv[1] not in ("toggle", "place", "remember"):
+        sys.exit("usage: keepassxc_toggle.py toggle|place|remember")
+    sys.exit(remember() if sys.argv[1] == "remember" else main(sys.argv[1]))

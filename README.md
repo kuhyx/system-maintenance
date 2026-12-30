@@ -11,6 +11,8 @@ bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               boot-tries-reset.sh, x-boot-check.sh, planned-reboot.sh,
               changebrightness.sh (the brightness keys of sxhkd),
               terminator_fast.c + terminator_fast.py (open Terminator fast),
+              keepassxc_fast.cpp + icon_memory.c (open KeePassXC and PCManFM fast),
+              keepassxc_key.sh + keepassxc_toggle.py (the super+p key),
               pin_app_files.py (keeps the files of Helium in RAM),
               helium_resident.py (keeps Helium ready with no window),
               BetterDiscord.sh (starts the BetterDiscord installer),
@@ -269,27 +271,17 @@ The `super+p` key shows KeePassXC, and the same key hides it.
 
 `DOCS_KEEPASSXC.md` tells what you do once and where the window goes.
 
-## Helium shows a window at once
+## Four programs show a window at once
 
 ```bash
 bash setup/helium_resident.sh
-```
-
-This script keeps Helium in RAM, with no window.
-So a click shows a window at once.
-The first window brings back your last tabs.
-It takes some RAM all the time.
-
-## Terminator shows a window at once
-
-```bash
 bash setup/terminator_fast.sh
+bash setup/fast_apps.sh
 ```
 
-This script builds `terminator-fast`, which `i3` starts on `super+Return`.
-It shows the window first, and then it loads Terminator into it.
-It takes no RAM while you have no such window.
-It shows the small sum window on `super+c` too.
+These scripts serve Helium, Terminator, `KeePassXC` and `PCManFM`.
+
+`DOCS_FAST_START.md` tells what each script does.
 
 ## One script sets up the tool
 

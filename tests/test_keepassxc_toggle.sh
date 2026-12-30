@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test for bin/keepassxc_toggle.py with a real i3 in an Xvfb that has two
+# Test for bin/keepassxc_key.sh and keepassxc_toggle.py with a real i3 in an Xvfb that has two
 # screens, like the main PC: a 4K one on the left and a smaller right one.
 # Small Tk windows stand in for mpv and KeePassXC.
 
@@ -21,6 +21,8 @@ fi
 TMP_DIR=$(mktemp -d)
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
 export XDG_RUNTIME_DIR="$TMP_DIR" I3SOCK="$TMP_DIR/i3.sock" PATH="$TMP_DIR/bin:$PATH"
+# No quick start and no lock file of the real KeePassXC.
+export HOME="$TMP_DIR" TMPDIR="$TMP_DIR"
 mkdir "$TMP_DIR/bin"
 
 fail() {
@@ -52,7 +54,7 @@ for_window [class="^KeePassXC$"] floating enable, exec --no-startup-id "$REPO_DI
 CONF
 i3 -c "$TMP_DIR/config" >"$TMP_DIR/i3.log" 2>&1 &
 
-toggle() { "$REPO_DIR/bin/keepassxc_toggle.py" toggle; }
+toggle() { "$REPO_DIR/bin/keepassxc_key.sh"; }
 
 # of <class>: "<workspace> <full screen> <floating> <focused>" of its window.
 of() {
@@ -114,5 +116,26 @@ i3-msg '[class="(?i)mpv"] fullscreen enable global' >/dev/null
 toggle
 is keepassxc "__i3_scratch 0 user_on false" "a film on every screen: it stays hidden"
 grep -q 'Fullscreen' "$TMP_DIR/notes" || fail "it must say why nothing opens"
+
+# With no film the key starts it itself, and the focus still comes back.
+i3-msg '[class="(?i)keepassxc"] kill' >/dev/null
+i3-msg '[class="(?i)mpv"] kill' >/dev/null
+is mpv "" "the film closes"
+is keepassxc "" "KeePassXC closes"
+i3-msg 'workspace 1' >/dev/null
+/usr/bin/python3 "$TMP_DIR/win.py" editor &
+is editor "1 0 auto_off true" "an editor opens"
+toggle
+is keepassxc "2 0 user_on true" "the key starts it on the right, with the focus"
+[[ ! -e $TMP_DIR/keepassxc-toggle-tree ]] || fail "the saved tree is left behind"
+toggle
+is editor "1 0 auto_off true" "the editor gets the focus back"
+
+# A lock file of a program that is gone, or that is another one, stops nothing.
+i3-msg '[class="(?i)keepassxc"] kill' >/dev/null
+is keepassxc "" "KeePassXC closes again"
+echo $$ >"$TMP_DIR/keepassxc-${USER:-$(id -un)}.lock"
+toggle
+is keepassxc "2 0 user_on true" "an old lock file: the key still starts it"
 
 echo "PASS: KeePassXC opens beside the film and hides again"
