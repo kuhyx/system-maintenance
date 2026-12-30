@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep Helium running with no window, so a click opens one at once
+Documentation=file://__REPO__/bin/helium_resident.py
+ConditionPathExists=/opt/helium-browser-bin/helium
+
+[Service]
+ExecStart=/usr/bin/python3 __REPO__/bin/helium_resident.py
+Restart=always
+RestartSec=30
+# A restart of this unit must not end a Helium that is still starting. (A
+# started one has a scope of its own.)
+KillMode=process
+
+[Install]
+WantedBy=default.target

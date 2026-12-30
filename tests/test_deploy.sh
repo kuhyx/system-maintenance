@@ -106,6 +106,10 @@ run_deploy --check-root
 [[ $RC -ne 0 && $OUT == *hosts-file-monitor.sh* && $OUT == *setup_periodic_system.sh* ]] ||
 	fail "--check-root passed a stale root file: $OUT"
 install_everything
+echo '# stale' >>"$SYSROOT/usr/local/bin/browser-preexec-wrapper"
+run_deploy --check-root
+[[ $RC -ne 0 && $OUT == *browser-preexec-wrapper* ]] || fail "--check-root passed a stale browser wrapper: $OUT"
+install_everything
 
 # 6. A dead timer fails the health check.
 export SYSTEMCTL_RC=3

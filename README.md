@@ -12,6 +12,7 @@ bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               changebrightness.sh (the brightness keys of sxhkd),
               terminator-fast.sh (opens a Terminator window for i3),
               pin_app_files.py (keeps the files of Helium in RAM),
+              helium_resident.py (keeps Helium ready with no window),
               BetterDiscord.sh (starts the BetterDiscord installer),
               session_resume.py + _session_resume_core.py,
               the usage_report Python modules,
@@ -267,6 +268,17 @@ This script lets each browser talk to KeePassXC.
 The `super+p` key shows KeePassXC, and the same key hides it.
 
 `DOCS_KEEPASSXC.md` tells what you do once and where the window goes.
+
+## Helium shows a window at once
+
+```bash
+bash setup/helium_resident.sh
+```
+
+This script keeps Helium in RAM, with no window.
+So a click shows a window at once.
+The first window brings back your last tabs.
+It takes some RAM all the time.
 
 ## One script sets up the tool
 

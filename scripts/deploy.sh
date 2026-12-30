@@ -121,6 +121,9 @@ check_root_files() {
 		cmp -s <(render_root_script "$s") "$SYSROOT/usr/local/bin/$s" ||
 			problem "/usr/local/bin/$s differs from the repo; run: sudo bash $ROOT_INSTALLER"
 	done
+	# Installed without its .sh; each browser name in /usr/local/bin links to it.
+	cmp -s <(render_root_script browser-preexec-wrapper.sh) "$SYSROOT/usr/local/bin/browser-preexec-wrapper" ||
+		problem "/usr/local/bin/browser-preexec-wrapper differs from the repo; run: sudo bash $ROOT_INSTALLER"
 	for u in "${ROOT_UNITS[@]}"; do
 		cmp -s "$LIVE_REPO/systemd/$u" "$SYSROOT/etc/systemd/system/$u" ||
 			problem "/etc/systemd/system/$u differs from the repo; run: sudo bash $ROOT_INSTALLER"

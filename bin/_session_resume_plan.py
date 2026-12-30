@@ -43,8 +43,11 @@ def tray_cmdline(cmd: list[str], *, window: bool) -> list[str]:
 def reopen_cmdline(cmd: list[str]) -> list[str]:
     """CMD, and a Chromium-family browser told to bring its last tabs back.
 
-    Not for an --app=URL window: that one names its page itself."""
+    Not for an --app=URL window: that one names its page itself. Without the
+    flag of helium_resident.py that starts it hidden: here its window was open."""
     flag = "--restore-last-session"
+    if is_chromium(cmd):
+        cmd = [a for a in cmd if a != "--no-startup-window"]
     if not is_chromium(cmd) or flag in cmd or any(a.startswith("--app=") for a in cmd):
         return cmd
     return [cmd[0], flag, *cmd[1:]]

@@ -9,6 +9,7 @@
 # after a browser that had already exited.
 #
 # Runs fully sandboxed: fake sudo, a stub hosts installer and a fake browser.
+# Parts 6-9 cover the short way to a Helium that already runs.
 
 set -euo pipefail
 
@@ -148,5 +149,74 @@ set -e
 [[ $rc -eq 0 ]] || fail "wrapper exited $rc after a failed hosts install, expected the browser's 0"
 grep -qs 'hosts install exited 1' "$LOGGER_LOG" ||
   fail "a failed hosts install left no journal line (logger got: '$(cat "$LOGGER_LOG" 2>/dev/null)')"
+
+# 6. helium-browser with a Helium that runs: the wrapper asks it for a window
+# over its socket, starts no second program, and the hosts check still runs.
+# /usr/bin points at a fake here: the real Helium may be installed on this PC.
+HELIUM="$BIN_DIR/helium-browser"
+PROFILE="$TMP_DIR/config/net.imput.helium"
+ASKED="$TMP_DIR/asked"
+STARTED="$TMP_DIR/started"
+mkdir -p "$TMP_DIR/usr" "$PROFILE"
+sed -e "s|__HOSTS_INSTALL_SCRIPT__|$STUB_HOSTS|g" -e "s|/usr/bin/|$TMP_DIR/usr/|g" "$TARGET_SCRIPT" >"$HELIUM"
+printf '#!/bin/bash\nprintf "%%s\\n" "$@" >%q\n' "$STARTED" >"$TMP_DIR/usr/helium-browser"
+chmod +x "$HELIUM" "$TMP_DIR/usr/helium-browser"
+
+# A Helium that answers one request with $1 and writes down what it was asked.
+fake_helium() {
+  rm -f "$PROFILE/SingletonSocket" "$ASKED" "$STARTED" "$HOSTS_MARKER"
+  python3 - "$PROFILE/SingletonSocket" "$ASKED" "$1" <<'EOF' &
+import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.bind(sys.argv[1])
+s.listen()
+s.settimeout(10)
+c, _ = s.accept()
+got = b""
+while chunk := c.recv(4096):
+    got += chunk
+open(sys.argv[2], "wb").write(got.replace(b"\0", b"\n") + b"\n")
+c.sendall(sys.argv[3].encode())
+EOF
+  helium_pid=$!
+  for _ in {1..100}; do [[ -S $PROFILE/SingletonSocket ]] && return 0; sleep 0.05; done
+  fail "the fake Helium did not start"
+}
+run_helium() {
+  (cd "$TMP_DIR" && timeout "$RUN_TIMEOUT_SEC" "${run_env[@]}" "XDG_CONFIG_HOME=$TMP_DIR/config" "$HELIUM" "$@") ||
+    fail "helium-browser $* exited $?"
+}
+
+fake_helium ACK
+run_helium --new-window "https://example.org/a b"
+wait "$helium_pid"
+[[ $(cat "$ASKED") == "START"$'\n'"$TMP_DIR"$'\n'"helium"$'\n'"--new-window"$'\n'"https://example.org/a b" ]] ||
+  fail "the running Helium was asked: $(cat "$ASKED")"
+[[ ! -e $STARTED ]] || fail "a second Helium was started although one answered"
+for _ in {1..100}; do [[ -f $HOSTS_MARKER ]] && break; sleep 0.05; done
+[[ -f $HOSTS_MARKER ]] || fail "no hosts check after the window of a running Helium"
+
+# 7. A Helium that is ending says SHUTDOWN: the normal start follows, hosts first.
+fake_helium SHUTDOWN
+run_helium https://example.org/
+wait "$helium_pid"
+grep -qx 'https://example.org/' "$STARTED" 2>/dev/null || fail "no start after SHUTDOWN"
+[[ -f $HOSTS_MARKER ]] || fail "no hosts check before a normal start"
+
+# 8. The socket file of a dead Helium: the normal start follows.
+rm -f "$STARTED"
+run_helium about:blank
+grep -qx 'about:blank' "$STARTED" 2>/dev/null || fail "no start with a dead socket"
+
+# 9. Other flags never go to the running Helium: a headless run or another
+# profile is a browser of its own, and so is the hidden start.
+for flag in --headless=new --user-data-dir=/x --no-startup-window; do
+  fake_helium ACK
+  run_helium "$flag" about:blank
+  [[ ! -e $ASKED ]] || fail "$flag went to the running Helium"
+  grep -qx -- "$flag" "$STARTED" 2>/dev/null || fail "$flag did not start a browser"
+  kill "$helium_pid" 2>/dev/null || true
+  wait "$helium_pid" 2>/dev/null || true
+done
 
 echo "PASS: browser-preexec-wrapper"

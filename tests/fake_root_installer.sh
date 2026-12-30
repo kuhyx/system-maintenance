@@ -15,6 +15,8 @@ sed -e "s|__PACMAN_WRAPPER_INSTALL__|$SRC_ROOT/digital-wellbeing/pacman/install_
 	"$LIVE_REPO/bin/periodic-system-maintenance.sh" >"$SYSROOT/usr/local/bin/periodic-system-maintenance.sh"
 sed "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/digital-wellbeing/hosts-blocker/install.sh|g" \
 	"$LIVE_REPO/bin/hosts-file-monitor.sh" >"$SYSROOT/usr/local/bin/hosts-file-monitor.sh"
+sed "s|__HOSTS_INSTALL_SCRIPT__|$SRC_ROOT/digital-wellbeing/hosts-blocker/install.sh|g" \
+	"$LIVE_REPO/bin/browser-preexec-wrapper.sh" >"$SYSROOT/usr/local/bin/browser-preexec-wrapper"
 sed "s|__ACTUAL_USER__|$(id -un)|g" \
 	"$LIVE_REPO/bin/auto-system-update.sh" >"$SYSROOT/usr/local/bin/auto-system-update.sh"
 for u in periodic-system-maintenance.service periodic-system-maintenance.timer \

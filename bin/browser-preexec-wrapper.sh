@@ -62,15 +62,57 @@ fi
 # hourly timer downloads. A failed install (e.g. no cache yet) still opens the
 # browser -- chattr +i, the bind mount and hosts-file-monitor keep the blocks
 # -- but leaves a journal line, since its output is discarded here.
-hosts_install_rc=0
-if command -v sudo >/dev/null 2>&1; then
-	sudo -n "$HOSTS_INSTALL_SCRIPT" --skip-if-busy --cached-only >/dev/null 2>&1 || hosts_install_rc=$?
-else
-	"$HOSTS_INSTALL_SCRIPT" --skip-if-busy --cached-only >/dev/null 2>&1 || hosts_install_rc=$?
+install_hosts() {
+	local hosts_install_rc=0
+	if command -v sudo >/dev/null 2>&1; then
+		sudo -n "$HOSTS_INSTALL_SCRIPT" --skip-if-busy --cached-only >/dev/null 2>&1 || hosts_install_rc=$?
+	else
+		"$HOSTS_INSTALL_SCRIPT" --skip-if-busy --cached-only >/dev/null 2>&1 || hosts_install_rc=$?
+	fi
+	if ((hosts_install_rc != 0)); then
+		logger -t browser-preexec-wrapper "hosts install exited ${hosts_install_rc} before launching ${prog_name}; launching anyway" 2>/dev/null || true
+	fi
+}
+
+# Ask the Helium that already runs for a window, over the socket that Chromium
+# keeps for this (ProcessSingleton). ~50 ms to the window, against 60-390 ms
+# for /usr/bin/helium-browser, which loads the whole program only to send the
+# same message (measured 2026-12-30). bin/helium_resident.py keeps one running.
+# Any other flag (--headless, --user-data-dir=...) takes the normal way. So
+# does a Helium that does not answer "ACK": none runs, or it is ending.
+readonly ASK_HELIUM='
+import os, socket, sys
+try:
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(20)
+    s.connect(sys.argv[1] + "/SingletonSocket")
+    s.sendall(b"\0".join(map(os.fsencode, ["START", os.getcwd(), "helium", *sys.argv[2:]])))
+    s.shutdown(socket.SHUT_WR)
+    sys.exit(s.recv(16) != b"ACK")
+except OSError:
+    sys.exit(1)
+'
+
+open_in_running_helium() {
+	local arg
+	[[ $prog_name == helium-browser ]] || return 1
+	for arg in "$@"; do
+		case "$arg" in
+		--new-window | --incognito) ;;
+		-*) return 1 ;;
+		esac
+	done
+	python3 -ISB -c "$ASK_HELIUM" "${XDG_CONFIG_HOME:-$HOME/.config}/net.imput.helium" "$@"
+}
+
+# The hosts check takes 150-200 ms. With Helium already running it holds
+# nothing back that a new window could reach, so it follows the window. Its
+# stdio is /dev/null, so a caller that reads this script through a pipe goes on.
+if open_in_running_helium "$@"; then
+	install_hosts </dev/null >/dev/null 2>&1 &
+	exit 0
 fi
-if ((hosts_install_rc != 0)); then
-	logger -t browser-preexec-wrapper "hosts install exited ${hosts_install_rc} before launching ${prog_name}; launching anyway" 2>/dev/null || true
-fi
+install_hosts
 
 # Only Chromium-family browsers understand --enable-logging/--v; everything else
 # (firefox, helium) is exec'd unchanged so this wrapper stays generic.

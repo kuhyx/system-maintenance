@@ -109,6 +109,9 @@ def test_a_browser_brings_its_tabs_back_but_an_app_window_does_not() -> None:
     app = ["/usr/lib/chromium/chromium", "--app=http://localhost:8776"]
     assert plan.reopen_cmdline(app) == app
     assert plan.reopen_cmdline(["keepassxc"]) == ["keepassxc"]
+    # Started hidden by helium_resident.py, then opened: its window comes back.
+    hidden = ["/opt/helium-browser-bin/helium", "--no-startup-window", "--keep-alive-for-test"]
+    assert plan.reopen_cmdline(hidden) == [hidden[0], "--restore-last-session", "--keep-alive-for-test"]
 
 
 def test_a_flag_with_spaces_stays_one_argument() -> None:
