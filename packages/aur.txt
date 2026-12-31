@@ -118,7 +118,6 @@ stockfish
 taglib-git
 taisei-git
 tinycmmc-git
-todo-flutter
 ttf-heuristica
 udiskie-systemd-git
 unciv-bin

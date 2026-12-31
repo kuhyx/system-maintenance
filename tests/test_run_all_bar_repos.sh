@@ -1,8 +1,9 @@
 #!/bin/bash
-# Test for the two lines of setup/repos.conf that feed the i3 bar. The laptop
-# had neither (2026-12-24), so its bar showed "20:32 ?" and "dashboard". The
-# lines are read from the real file and run by the real install_repo, against
-# scratch repos with a stand-in for each installer and for gh.
+# Test for the line of setup/repos.conf that feeds the i3 bar. The laptop did
+# not have it (2026-12-24), so its bar showed "20:32 ?". The line is read from
+# the real file and run by the real install_repo, against a scratch repo with a
+# stand-in for the installer and for gh. The issue board, the bar's second feed,
+# is retired (2026-12-31).
 
 set -euo pipefail
 
@@ -19,8 +20,8 @@ TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
 export HOME="$TMP_DIR/home" XDG_STATE_HOME="$TMP_DIR/state" RUN_ALL_SRC="$TMP_DIR/src"
 export RAN="$TMP_DIR/ran.log"
-LIMITS="$RUN_ALL_SRC/digital-wellbeing" BOARD="$RUN_ALL_SRC/issue-dashboard"
-mkdir -p "$HOME" "$TMP_DIR/stub" "$LIMITS/daily-limits" "$BOARD"
+LIMITS="$RUN_ALL_SRC/digital-wellbeing"
+mkdir -p "$HOME" "$TMP_DIR/stub" "$LIMITS/daily-limits"
 : >"$RAN"
 
 printf '#!/bin/bash\n' >"$TMP_DIR/stub/gh"
@@ -30,13 +31,8 @@ export PATH="$TMP_DIR/stub:$PATH"
 cat >"$LIMITS/daily-limits/install.sh" <<'STUB'
 echo limits >>"$RAN"
 STUB
-cat >"$BOARD/run.sh" <<'STUB'
-echo "board $1" >>"$RAN"
-STUB
-for repo in "$LIMITS" "$BOARD"; do
-	git init -q "$repo"
-	git -C "$repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
-done
+git init -q "$LIMITS"
+git -C "$LIMITS" -c user.name=t -c user.email=t@t commit -q --allow-empty -m one
 
 # shellcheck source=../run_all.sh
 source "$REPO_DIR/run_all.sh"
@@ -67,10 +63,9 @@ mkdir -p "$HOME/.config/failover"
 echo standby >"$HOME/.config/failover/role"
 for _ in 1 2; do
 	run_line digital-wellbeing >/dev/null
-	run_line issue-dashboard >/dev/null
 done
-[[ "$(cat "$RAN")" == $'limits\nboard --no-open' ]] ||
-	fail "each installer must run once, the second round none: $(cat "$RAN")"
+[[ "$(cat "$RAN")" == limits ]] ||
+	fail "the installer must run once, the second round none: $(cat "$RAN")"
 
 # The failover writes the role, so its line comes first.
 order="$(grep -oE '^(system-maintenance|digital-wellbeing) ' "$CONF" | tr -d ' ')"

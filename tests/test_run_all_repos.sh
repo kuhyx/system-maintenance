@@ -165,7 +165,11 @@ gh() { [[ "${GH_SIGNED_IN:-0}" == 1 ]]; }
 GH_SIGNED_IN=1
 [[ "$(install_repo b gh '[[ -e fetched ]]' 'touch fetched')" == *"done     install b"* ]] || fail "gh need, signed in"
 unset -f gh
-grep -q '^macro-cam | gh |' "$SCRIPT_DIR/../setup/repos.conf" || fail "macro-cam must wait for the sign-in"
+# An app kuhy retired is not installed again; Todo keeps the store behind his board.
+for repo in macro-cam artgate-gen issue-dashboard fifteen-dollar-siege; do
+	grep -q "^$repo | - | - | skip$" "$SCRIPT_DIR/../setup/repos.conf" || fail "$repo is retired: skip"
+done
+grep -q '^todo | .* | .*todo-mcp.service | bash mcp/install.sh' "$SCRIPT_DIR/../setup/repos.conf" || fail "todo: the note store only"
 grep -q '^testsAndMisc | tty |' "$SCRIPT_DIR/../setup/repos.conf" || fail "the system setup asks: it needs a terminal"
 # The page of a Flutter web app is built at setup, not by its first start.
 for repo in kartka ksiegowosc; do
