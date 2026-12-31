@@ -13,6 +13,3 @@ kind = "tool"
 build = "scripts/build_site_app.sh"
 dist = "build/site"
 limits = "Plans only: it cannot read or change your PC. No uv-tool plan, no cache cleaning, no boot, GPU, hosts or session monitors."
-
-[site_app.android]
-label = "SysCare"
