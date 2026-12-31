@@ -51,7 +51,6 @@ glu-git
 gnome-kra-ora-thumbnailer-git
 godot-export-templates-linux-bin
 gtk-vector-screenshot
-habit-stack
 hail
 hakuneko-desktop-bin
 helium-browser-bin
@@ -116,7 +115,6 @@ steamdepotdownloader-bin
 steampipe-gui
 steamtinkerlaunch-git
 stockfish
-sufler
 taglib-git
 taisei-git
 tinycmmc-git
