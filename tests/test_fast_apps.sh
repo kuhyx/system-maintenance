@@ -260,6 +260,20 @@ before() {
 before Thunar "folder - Thunar" thunar "$HOME/folder"
 before Evince "a.pdf — a" evince "$HOME/a.pdf"
 
+echo "- Thunar that the bus starts for a browser: an early window, then the folder"
+service="$PREFIX/share/dbus-1/services/org.xfce.Thunar.FileManager1.service"
+! grep -q Systemd "$service" || fail "the bus would start the plain Thunar of systemd"
+read -ra words < <(sed -n 's/^Exec=//p' "$service")
+"${words[@]}" 2>>"$TMP_DIR/err" &
+pid=$!
+until_true "Thunar opens no early window" has_window Thunar
+early=$(windows Thunar)
+until_true "Thunar does not take the folder" gdbus call --session -d org.freedesktop.FileManager1 \
+	-o /org/freedesktop/FileManager1 -m org.freedesktop.FileManager1.ShowFolders "['file://$HOME/folder']" ""
+until_true "Thunar does not show the folder" title_is "folder - Thunar"
+[[ $(windows Thunar) == "$early" ]] || fail "Thunar made another window than the early one"
+leave Thunar
+
 echo "- Evince with an option opens no early window"
 [[ $("$PREFIX/bin/evince" --version) == *"Document Viewer"* ]] || fail "--version does not work"
 

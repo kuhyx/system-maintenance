@@ -56,6 +56,7 @@ readonly STARTERS=(
 	"pcmanfm xfce4/helpers/pcmanfm.desktop"
 	"thunar applications/thunar.desktop"
 	"thunar xfce4/helpers/thunar.desktop"
+	"thunar dbus-1/services/org.xfce.Thunar.FileManager1.service"
 	"evince applications/org.gnome.Evince.desktop"
 )
 
@@ -69,8 +70,11 @@ starters() {
 }
 
 # starter <program> <file>: the file of the package, with the full name in it.
+# The bus starts Thunar when a browser wants to show a folder: that start opens a
+# window for sure, and it does not go through the systemd unit of the package.
 starter() {
-	sed -E "s#^(Exec|TryExec|X-XFCE-Binaries)=$1\\b#\\1=$PREFIX/bin/$1#" "/usr/share/$2"
+	sed -E -e "s#^Exec=/usr/bin/Thunar #Exec=/usr/bin/env FAST_APPS_WINDOW=1 $PREFIX/bin/thunar #" \
+		-e "/^SystemdService=/d" -e "s#^(Exec|TryExec|X-XFCE-Binaries)=$1\\b#\\1=$PREFIX/bin/$1#" "/usr/share/$2"
 }
 
 check_one() {
@@ -106,6 +110,8 @@ build_one() {
 	for file in $(starters "$1"); do
 		mkdir -p "$PREFIX/share/${file%/*}"
 		starter "$1" "$file" >"$PREFIX/share/$file"
+		[[ $file != dbus-1/* ]] || gdbus call --session -d org.freedesktop.DBus -o /org/freedesktop/DBus \
+			-m org.freedesktop.DBus.ReloadConfig >/dev/null || echo "the next login uses $file"
 	done
 	source_id "$1" "$2" | sha256sum | cut -d' ' -f1 >"$LIB/$3.source"
 	echo "$PREFIX/bin/$1 is ready"

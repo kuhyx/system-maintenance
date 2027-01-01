@@ -87,6 +87,11 @@ static gboolean opens_a_window(Opens opens)
 {
 	g_autofree char *raw = NULL;
 	gsize size;
+	/* "Show in folder" of a browser starts Thunar with no name of a folder. */
+	gboolean asked = g_getenv("FAST_APPS_WINDOW") != NULL;
+	g_unsetenv("FAST_APPS_WINDOW");
+	if (asked)
+		return TRUE;
 	if (!g_file_get_contents("/proc/self/cmdline", &raw, &size, NULL))
 		return FALSE;
 	int names = 0;
