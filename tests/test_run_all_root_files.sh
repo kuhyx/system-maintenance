@@ -31,7 +31,10 @@ cat >"$TMP_DIR/stub/sudo" <<'EOF'
 printf '%s\n' "$*" >>"$SUDO_LOG"
 exec "$@"
 EOF
-chmod +x "$TMP_DIR/stub/sudo"
+# systemctl: the line's installers restart user services. The night run's sandbox
+# has no user bus, and outside of it they must not touch the real ones.
+printf '#!/bin/bash\n' >"$TMP_DIR/stub/systemctl"
+chmod +x "$TMP_DIR/stub/sudo" "$TMP_DIR/stub/systemctl"
 export PATH="$TMP_DIR/stub:$PATH"
 
 # The repo as it is in this checkout, and the root installer where the line

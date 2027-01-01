@@ -152,7 +152,8 @@ def quicker_windows() -> None:
     # psutil reads all there is to know of a process, 35-70 ms, for its folder.
     terminal.get_pid_cwd = own_cwd
     # Each window looks up libX11 by running ldconfig, 13-30 ms.
-    ctypes.util.find_library = functools.cache(ctypes.util.find_library)
+    cached: Any = functools.cache(ctypes.util.find_library)
+    ctypes.util.find_library = cached
 
 
 def take_over(lib: Any, done: list[Any]) -> None:
