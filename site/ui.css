@@ -14,23 +14,24 @@
   --bg: #211d1b;
   --surface-1: #2b2624;
   --surface-2: #38312e;
-  --border: #463e3a;
+  --border: #463e3a; /* decoration only: dividers, card edges */
+  --border-control: #897971; /* edge of a control, 3:1 (WCAG 1.4.11) */
   --text: #eceae9;
-  --text-muted: #aaa09a;
+  --text-muted: #c6c0bc;
 
   /* Accent + semantic roles ---------------------------------------------- */
-  --accent: #b8862e;
-  --info: #b8862e; /* = accent */
-  /* The accent as text or a thin icon: 2.9:1 on a light page, so light has a
-   * darker one. */
-  --accent-text: #b8862e;
-  --success: #8a9a3c;
-  --warning: #e0a63c;
-  --danger: #e2585f;
+  /* WCAG 2.2 AAA: each role is 7:1 as text on every surface of its theme AND
+   * as a fill under --on-fill. So one name serves both, and light has its own. */
+  --accent: #e2bc68;
+  --info: #e2bc68; /* = accent */
+  --accent-text: #e2bc68; /* = accent; the old name, kept for the sites */
+  --success: #bac970;
+  --warning: #f2b486;
+  --danger: #f1b1b3;
 
   /* Text/icons ON a filled accent/success/warning/danger surface. Never
-   * --text: every semantic fill sits in the same mid-light band, where
-   * near-white measures 2.2:1-3.6:1 against a 4.5:1 floor. */
+   * --text: dark fills are light and take ink, light fills are deep and take
+   * paper. */
   --on-fill: #211d1b;
   /* Text/icons on a dark translucent scrim/overlay — fixed, not theme-tied,
    * because the scrim itself is always dark. */
@@ -95,7 +96,7 @@
   --shadow-2: 0 4px 8px rgba(33, 29, 27, 0.16); /* modal */
 
   /* Focus ring: the platform default is black, invisible on --bg. */
-  --focus-ring: #b8862e; /* = accent */
+  --focus-ring: #e2bc68; /* = accent */
 
   /* Motion ----------------------------------------------------------------- */
   /* Frozen in ~/src/utils/unified-design-system/motion.md, which carries the
@@ -122,11 +123,18 @@
     --surface-1: #fcfbfb;
     --surface-2: #fcfbfb;
     --border: #e0dad7;
+    --border-control: #9b887f;
     --text: #211d1b;
-    --text-muted: #70625b;
-    --accent-text: #7d5b1f;
-    /* --on-fill / --on-scrim stay fixed — the fills and the scrim do not
-     * change with page theme. */
+    --text-muted: #5c504b;
+    --accent: #674e1a;
+    --info: #674e1a;
+    --accent-text: #674e1a;
+    --success: #4e5721;
+    --warning: #82410e;
+    --danger: #a11c23;
+    --on-fill: #f6f4f3;
+    --focus-ring: #674e1a;
+    /* --on-scrim stays fixed: the scrim is dark in both themes. */
   }
 }
 
@@ -157,6 +165,17 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--text-body);
+  line-height: 1.5; /* WCAG 1.4.8 */
+}
+
+/* The browser's own blue is 2:1 on --bg. Any rule of a page wins over this. */
+:where(a[href]) {
+  color: var(--accent-text);
+}
+
+/* What is scrolled to by a key never ends under a bar that stays in place. */
+:where(html) {
+  scroll-padding-block: var(--space-6);
 }
 
 /* Ships here rather than being left to each consumer: an unstyled focus ring
@@ -235,6 +254,9 @@ body {
  *
  * Two rules hold everywhere: what is on, picked or current is an accent fill
  * with --on-fill on it, and what is disabled is the same thing at half strength.
+ *
+ * All of it is WCAG 2.2 AAA: text 7:1 in every state, the edge of a control 3:1,
+ * 44 px or more to hit, a focus ring of 2 px that nothing cuts off.
  */
 
 [hidden]:not([hidden="until-found"]) {
@@ -261,7 +283,7 @@ input:where([type="submit"], [type="button"], [type="reset"]),
   min-width: 32px;
   min-height: 32px;
   padding: 4px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background-color: var(--surface-1);
   box-shadow: none;
@@ -330,7 +352,7 @@ input:where([type="submit"], [type="button"], [type="reset"]),
 /* A control that lies on a photo or a video. */
 .on-image {
   border-color: transparent;
-  background-color: rgb(33 29 27 / 45%);
+  background-color: rgb(33 29 27 / 80%); /* 7:1 on a white photo too */
   color: var(--on-scrim);
 }
 
@@ -354,7 +376,7 @@ textarea {
   max-width: 100%;
   min-height: 48px;
   padding: 11px var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background-color: var(--surface-2);
   box-shadow: none;
@@ -362,11 +384,20 @@ textarea {
   font: 400 var(--text-body) / 1.5 var(--font-sans);
 }
 
-/* One of many: as high as a button, in a form too. */
+/* One of many: as high as a button, in a form too. 32 px to see, 48 px to hit: a
+ * select takes no ::after, so 8 px above and below are a clear border, and the
+ * edge that is seen is a line inside it. */
 select:where(:not([multiple], [size])) {
   appearance: none;
-  min-height: 32px;
+  min-width: 48px;
+  min-height: 48px;
+  margin-block: -8px;
   padding: 4px 36px 4px 12px;
+  border: 0 solid transparent;
+  border-block-width: 8px;
+  border-radius: var(--radius-sm) / calc(var(--radius-sm) + 8px);
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border-control);
   font-size: var(--text-label);
   background-image:
     linear-gradient(45deg, transparent 50%, currentcolor 50%),
@@ -384,8 +415,18 @@ select:where(:not([multiple], [size])) {
   opacity: 1;
 }
 
-:is(input, select, textarea)[aria-invalid="true"] {
+:is(input, textarea, select:is([multiple], [size]))[aria-invalid="true"] {
   border-color: var(--danger);
+}
+
+select:where(:not([multiple], [size]))[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* The ring of a select is inside its clear border, where its edge is. */
+select:where(:not([multiple], [size])):focus-visible {
+  outline-color: transparent;
+  box-shadow: inset 0 0 0 3px var(--focus-ring);
 }
 
 .field {
@@ -411,7 +452,7 @@ input::file-selector-button {
   min-height: 32px;
   margin-right: var(--space-3);
   padding: 0 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background-color: var(--surface-1);
   color: var(--text);
@@ -465,41 +506,6 @@ input:where([type="checkbox"]):indeterminate::before {
 
 input:where([type="checkbox"]):indeterminate::before {
   clip-path: inset(42% 5%);
-}
-
-/* A switch is a checkbox that acts at once: <input type="checkbox" role="switch">. */
-input[type="checkbox"][role="switch"] {
-  place-content: center start;
-  width: 52px;
-  height: 32px;
-  border: 2px solid var(--border);
-  border-radius: 16px;
-  background-color: var(--surface-2);
-}
-
-input[type="checkbox"][role="switch"]::after {
-  inset: -10px -2px;
-}
-
-input[type="checkbox"][role="switch"]::before {
-  content: "";
-  width: 16px;
-  height: 16px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  clip-path: none;
-  transition: transform var(--duration-fast) var(--ease-standard);
-}
-
-input[type="checkbox"][role="switch"]:checked {
-  border-color: var(--accent);
-  background-color: var(--accent);
-}
-
-input[type="checkbox"][role="switch"]:checked::before {
-  background: var(--on-fill);
-  transform: translateX(20px) scale(1.5);
 }
 
 input:where([type="range"]) {
@@ -560,7 +566,7 @@ input:where([type="range"])::-moz-range-progress {
   min-width: 0;
   min-height: 32px;
   padding: 5px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background-color: var(--surface-1);
   color: var(--text);
@@ -572,7 +578,7 @@ input:where([type="range"])::-moz-range-progress {
 .segmented {
   display: inline-flex;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-sm);
   background-color: var(--surface-1);
 }
@@ -596,7 +602,7 @@ input:where([type="range"])::-moz-range-progress {
 }
 
 .segmented > * + * {
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--border-control);
 }
 
 /* The real radio or checkbox of a chip or a segment, read but not seen. */
@@ -691,26 +697,6 @@ input:where([type="range"])::-moz-range-progress {
   border-radius: 0;
   background-color: rgb(33 29 27 / 100%);
   color: var(--on-scrim);
-}
-
-.drop-zone {
-  box-sizing: border-box;
-  display: grid;
-  gap: var(--space-2);
-  place-content: center;
-  justify-items: center;
-  min-height: 144px;
-  padding: var(--space-4);
-  border: 2px dashed var(--border);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.drop-zone.is-on {
-  border-color: var(--accent);
-  background-color: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--text);
 }
 
 /* What opens and closes: <details>. */
@@ -816,19 +802,6 @@ blockquote,
   text-align: center;
 }
 
-/* Colours ----------------------------------------------------------------- */
-
-input:where([type="color"]) {
-  box-sizing: border-box;
-  width: 56px;
-  height: 48px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background-color: var(--surface-2);
-  cursor: pointer;
-}
-
 /* Tables ------------------------------------------------------------------- */
 
 table {
@@ -887,6 +860,8 @@ th[aria-sort="descending"] > button::before {
 tr:is([aria-selected="true"], .is-on) > :is(td, th) {
   background-color: var(--accent);
   color: var(--on-fill);
+  --text-muted: var(--on-fill);
+  --accent-text: var(--on-fill);
 }
 /* The last part of components.css; its States part must stay last. */
 
@@ -1021,6 +996,12 @@ dialog::backdrop,
   text-decoration: none;
 }
 
+/* A message that stays in the page: a card that holds one row. The row has the
+ * space already. <div class="card"><p class="list-row is-warning"><svg/>...</p></div> */
+.card:has(> .list-row:only-child) {
+  padding: 0;
+}
+
 .list-row small {
   color: var(--text-muted);
   font-size: var(--text-label);
@@ -1053,7 +1034,6 @@ dialog::backdrop,
   font: 600 var(--text-caption) / 1 var(--font-sans);
 }
 
-.banner,
 .toast {
   box-sizing: border-box;
   display: flex;
@@ -1093,41 +1073,27 @@ dialog::backdrop,
   --tone: var(--danger);
 }
 
-:is(.pill, .banner, .toast):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) {
+:is(.pill, .toast):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) {
   border-color: color-mix(in srgb, var(--tone) 40%, transparent);
   background-color: color-mix(in srgb, var(--tone) 16%, var(--surface-1));
+  --text-muted: var(--text); /* the quiet colour is under 7:1 on a wash */
 }
 
-:is(.pill, .banner, .toast):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) > svg {
+:is(.pill, .toast, .list-row):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) > svg {
   color: var(--tone);
 }
 
-/* One progress bar. <progress> says how far a thing is. Its variant .bar is a
- * share of a whole, and may carry the --tone of its part:
- * <span class="bar"><i style="width: 40%"></i></span> */
-progress,
-.bar {
+/* One progress bar: how far a thing is, or what part of a whole it is. The
+ * color of a group goes on a .dot beside its name. */
+progress {
   height: 4px;
   overflow: hidden;
   border: 0;
   border-radius: 2px;
   background: var(--border);
-}
-
-progress {
   width: 100%;
   appearance: none;
   color: var(--accent);
-}
-
-.bar {
-  display: block;
-}
-
-.bar > * {
-  display: block;
-  height: 100%;
-  background-color: var(--tone, var(--accent));
 }
 
 progress::-webkit-progress-bar {
@@ -1187,24 +1153,40 @@ progress.is-small {
 
 /* Bars -------------------------------------------------------------------- */
 
-.top-bar {
+.page-actions {
+  position: fixed;
+  z-index: 2;
+  right: max(var(--space-3), env(safe-area-inset-right));
+  bottom: max(var(--space-3), env(safe-area-inset-bottom));
   box-sizing: border-box;
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
   align-items: center;
-  min-height: 56px;
-  padding: 4px var(--space-3);
-  border: 0;
-  background-color: var(--bg);
+  justify-content: flex-end;
+  max-width: calc(100vw - 2 * var(--space-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-2);
   box-shadow: none;
   color: var(--text);
 }
 
-.top-bar :where(h1, .title) {
-  margin: 0;
-  margin-inline-end: auto;
-  font-size: var(--text-title);
-  font-weight: 600;
+/* The end of the page comes free of the actions that lie over it. */
+body:has(.page-actions) {
+  padding-bottom: calc(48px + 2 * var(--space-3) + env(safe-area-inset-bottom));
+}
+
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 4px var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background-color: var(--surface-1);
+  box-shadow: none;
+  color: var(--text);
 }
 
 .bottom-bar {
@@ -1252,7 +1234,7 @@ progress.is-small {
 }
 
 /* An icon beside the words of a row has one size and never shrinks. */
-:is(.menu :is(button, a), .list-row, .banner, .toast) > svg {
+:is(.menu :is(button, a), .list-row, .toast) > svg {
   flex: none;
   width: 24px;
   height: 24px;
@@ -1271,6 +1253,14 @@ progress.is-small {
   border-color: var(--accent);
   background-color: var(--accent);
   color: var(--on-fill);
+  --film: rgb(33 29 27);
+  --text-muted: var(--on-fill);
+  --accent-text: var(--on-fill);
+}
+
+/* A control in a picked row: a gold ring would be gold on gold. */
+:is(.list-row, tr):is([aria-selected="true"], [aria-current]:not([aria-current="false"]), .is-on) {
+  --focus-ring: var(--on-fill);
 }
 
 .list-row:is([aria-selected="true"], [aria-current]:not([aria-current="false"]), .is-on) small {
@@ -1285,7 +1275,13 @@ progress.is-small {
   cursor: not-allowed;
 }
 
-/* Hover and press are a film of the control's own text colour. */
+/* Hover and press are a film of the control's own text colour. On a fill it is
+ * ink in both themes: a film of paper would take the label under 7:1. What is
+ * quiet or gold at rest turns to plain text beneath the film, for the same reason. */
+:is(.btn-primary, .btn-danger, .fab, .on-image) {
+  --film: rgb(33 29 27);
+}
+
 @media (hover: hover) {
   :is(
       button:not(.bare),
@@ -1302,9 +1298,22 @@ progress.is-small {
       .menu :is(button, a)
     ):hover:not(:disabled, [aria-disabled="true"]) {
     background-image: linear-gradient(
-      color-mix(in srgb, currentcolor 8%, transparent),
-      color-mix(in srgb, currentcolor 8%, transparent)
+      color-mix(in srgb, var(--film, currentcolor) 8%, transparent),
+      color-mix(in srgb, var(--film, currentcolor) 8%, transparent)
     );
+  }
+
+  :is(button, a, .tap):hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-checked="true"],
+      [aria-current]:not([aria-current="false"]),
+      .is-on
+    ) {
+    --text-muted: var(--text);
+    --accent-text: var(--text);
   }
 }
 
@@ -1313,7 +1322,48 @@ progress.is-small {
     [aria-disabled="true"]
   ) {
   background-image: linear-gradient(
-    color-mix(in srgb, currentcolor 14%, transparent),
-    color-mix(in srgb, currentcolor 14%, transparent)
+    color-mix(in srgb, var(--film, currentcolor) 14%, transparent),
+    color-mix(in srgb, var(--film, currentcolor) 14%, transparent)
   );
+}
+
+/* Where the neighbours or the box would cut the ring off, it is drawn inside, in
+ * the colour of the label: that one shows on the accent fill too. */
+:is(.segmented > *, .tabs > *, .bottom-bar > *, .list-row, .menu :is(button, a), .on-image):focus-visible,
+.segmented > :has(> input:focus-visible) {
+  outline-color: currentcolor;
+  outline-offset: -3px;
+}
+
+/* High contrast mode takes every fill away: the browser's own box, slider and
+ * list show what is on, and a thing that is picked gets the system's colours. */
+@media (forced-colors: active) {
+  input:where([type="checkbox"], [type="radio"], [type="range"]),
+  progress,
+  select:where(:not([multiple], [size])) {
+    appearance: auto;
+    background-image: none;
+  }
+
+  input:where([type="checkbox"], [type="radio"])::before {
+    content: none !important;
+  }
+
+  select:where(:not([multiple], [size])) {
+    margin-block: 0;
+    border: 1px solid;
+  }
+
+  :is(.chip, .segmented > *, .list-row, .menu :is(button, a), .icon-btn, tr, .bottom-bar > *):is(
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-checked="true"],
+      [aria-current]:not([aria-current="false"]),
+      .is-on,
+      :has(> input:checked)
+    ) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }
