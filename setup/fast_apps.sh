@@ -3,7 +3,7 @@
 # ============================================================================
 # KeePassXC and PCManFM open in under 100 ms, with nothing kept in RAM.
 # Each gets a small library that changes how it starts; bin/keepassxc_fast.cpp
-# and bin/icon_memory.c say how. The programs of the packages stay unchanged:
+# bin/icon_memory.c and bin/window_first.c say how. The programs of the packages stay unchanged:
 # ~/.local/bin/<program> starts them with the library, and so do the menu and a
 # folder that another program opens. setup/repos.conf runs it.
 #
@@ -25,6 +25,7 @@ readonly APPS=("keepassxc keepassxc_fast.cpp keepassxc.so" "pcmanfm icon_memory.
 # update it is built again.
 source_id() {
 	cat "$REPO/bin/$2" "$REPO/setup/fast_apps.sh"
+	[[ $1 != pcmanfm ]] || cat "$REPO/bin/window_first.c"
 	case $1 in
 	keepassxc) pacman -Q keepassxc qt6-base ;;
 	pcmanfm) pacman -Q gdk-pixbuf2 gtk3 ;;
@@ -85,8 +86,8 @@ build_one() {
 		g++ -O2 -Wall -Wextra -Werror -shared -fPIC "$REPO/bin/$2" -o "$LIB/$3.new" "${flags[@]}"
 		;;
 	*)
-		read -ra flags < <(pkg-config --cflags --libs gdk-pixbuf-2.0 gio-2.0)
-		gcc -std=gnu17 -O2 -Wall -Werror -shared -fPIC "$REPO/bin/$2" -o "$LIB/$3.new" "${flags[@]}" -ldl
+		read -ra flags < <(pkg-config --cflags --libs gtk+-3.0 gdk-x11-3.0 x11 xi)
+		gcc -std=gnu17 -O2 -Wall -Werror -shared -fPIC "$REPO/bin/$2" "$REPO/bin/window_first.c" -o "$LIB/$3.new" "${flags[@]}" -ldl
 		;;
 	esac
 	mv "$LIB/$3.new" "$LIB/$3"

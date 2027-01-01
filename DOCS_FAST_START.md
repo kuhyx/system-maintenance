@@ -32,5 +32,6 @@ This script puts a small start file for each of them in `~/.local/bin`.
 The `super+p` key and other programs then use that file.
 KeePassXC shows an empty window first.
 You can type your password at once.
-`PCManFM` keeps each small image on the disk.
+`PCManFM` shows an empty window first too.
+It keeps each small image on the disk.
 They take no RAM while they are closed.

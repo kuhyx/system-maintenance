@@ -1,7 +1,7 @@
 #!/bin/bash
-# Test for setup/fast_apps.sh and its two libraries (bin/keepassxc_fast.cpp and
-# bin/icon_memory.c) with the real KeePassXC, PCManFM and i3, in an Xvfb, a D-Bus
-# session and a home of their own.
+# Test for setup/fast_apps.sh and its two libraries (bin/keepassxc_fast.cpp, and
+# bin/icon_memory.c with bin/window_first.c) with the real KeePassXC, PCManFM and
+# i3, in an Xvfb, a D-Bus session and a home of their own.
 
 set -euo pipefail
 
@@ -142,6 +142,7 @@ picture() {
 	"$@" "$HOME/folder" 2>>"$TMP_DIR/err" &
 	pid=$!
 	until_true "PCManFM does not open" has_window Pcmanfm
+	early=$(windows Pcmanfm)
 	for _ in {1..40}; do
 		sleep 0.5
 		import -window "$(windows Pcmanfm | head -1)" "$TMP_DIR/$name.png"
@@ -149,12 +150,14 @@ picture() {
 		[[ $now != "$last" ]] || break
 		last=$now
 	done
+	[[ $(windows Pcmanfm) == "$early" ]] || fail "PCManFM made another window than the early one"
+	until_true "PCManFM does not get the keyboard" has_keyboard Pcmanfm
 	leave Pcmanfm
 }
 picture plain /usr/bin/pcmanfm
 [[ ! -e $memory ]] || fail "the plain PCManFM writes to the icon memory"
 picture first "$PREFIX/bin/pcmanfm"
-count=$(find "$memory" -type f | wc -l)
+count=$(find "$memory" -type f ! -name window-color | wc -l)
 ((count > 5)) || fail "only $count icons in the memory"
 picture second "$PREFIX/bin/pcmanfm"
 for name in first second; do
@@ -166,6 +169,45 @@ echo "- a damaged file in the memory is made again"
 for file in "$memory"/*; do head -c 50 "$file" >"$file.x" && mv "$file.x" "$file"; done
 picture third "$PREFIX/bin/pcmanfm"
 [[ $(pixels third) == "$(pixels plain)" ]] || fail "damaged files change the picture"
+
+echo "- the window of PCManFM is there before its content"
+# Its settings are a pipe here, so it stops before it builds the content.
+settings_file="$HOME/.config/pcmanfm/default/pcmanfm.conf"
+mkdir -p "${settings_file%/*}"
+rm -f "$settings_file"
+mkfifo "$settings_file"
+printf 'rgb(10,200,30)' >"$memory/window-color"
+"$PREFIX/bin/pcmanfm" "$HOME/folder" 2>>"$TMP_DIR/err" &
+pid=$!
+until_true "PCManFM opens no early window" has_window Pcmanfm
+early=$(windows Pcmanfm)
+import -window "$early" "$TMP_DIR/early.png"
+shown=$(identify -format '%k %[fx:round(255*u.p{9,9}.g)]' "$TMP_DIR/early.png")
+[[ $shown == "1 200" ]] || fail "the early window is not empty, or it has another color: $shown"
+: >"$settings_file"
+until_true "PCManFM does not fill its window" title_is folder
+[[ $(windows Pcmanfm) == "$early" ]] || fail "PCManFM made another window than the early one"
+until_true "PCManFM forgets the color of its window" grep -q "rgb(255,255,255)" "$memory/window-color"
+leave Pcmanfm
+rm "$settings_file"
+
+echo "- PCManFM with a file, an option or a second folder start opens no early window"
+rm "$memory/window-color"
+"$PREFIX/bin/pcmanfm" --help | grep -q pcmanfm || fail "--help does not work"
+"$PREFIX/bin/pcmanfm" "$HOME/folder/none" 2>>"$TMP_DIR/err" &
+pid=$!
+until_true "PCManFM does not say that there is no such folder" has_window Pcmanfm
+# The early window has the name PCManFM; the message has another one.
+names=$(for window in $(windows Pcmanfm); do xdotool getwindowname "$window"; done)
+[[ $names != *PCManFM* ]] || fail "a name that is no folder opens an early window: $names"
+leave Pcmanfm
+"$PREFIX/bin/pcmanfm" "$HOME/folder" 2>>"$TMP_DIR/err" &
+pid=$!
+until_true "PCManFM does not open" title_is folder
+"$PREFIX/bin/pcmanfm" "$HOME/folder/inside" 2>>"$TMP_DIR/err" || fail "a second start fails"
+until_true "the running PCManFM does not open the second folder" title_is inside
+until_true "the second start leaves an empty window" eval '(($(windows Pcmanfm | wc -l) <= 2))'
+leave Pcmanfm
 
 echo "- another program that opens a folder gets the quick start"
 mkdir -p "$HOME/.config/xfce4"
