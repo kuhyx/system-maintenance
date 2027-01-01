@@ -2,10 +2,10 @@
 
 # ============================================================================
 # KeePassXC and PCManFM open in under 100 ms, with nothing kept in RAM.
-# Each gets a small library that changes how it starts; bin/keepassxc_fast.cpp
-# bin/icon_memory.c and bin/window_first.c say how. The programs of the packages stay unchanged:
-# ~/.local/bin/<program> starts them with the library, and so do the menu and a
-# folder that another program opens. setup/repos.conf runs it.
+# Each gets a small library that changes how it starts: bin/keepassxc_fast.cpp,
+# bin/icon_memory.c and bin/window_first.c say how. The programs of the packages
+# stay unchanged: ~/.local/bin/<program> starts them with the library, and so do
+# the menu and a folder that another program opens. setup/repos.conf runs it.
 #
 #   setup/fast_apps.sh          build it, or bring it up to date
 #   setup/fast_apps.sh check    passes when the installed one is current
