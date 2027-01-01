@@ -11,8 +11,8 @@ bin/          periodic-system-maintenance.sh, auto-system-update.sh,
               boot-tries-reset.sh, x-boot-check.sh, planned-reboot.sh,
               changebrightness.sh (the brightness keys of sxhkd),
               terminator_fast.c + terminator_fast.py (open Terminator fast),
-              keepassxc_fast.cpp, icon_memory.c + window_first.c (open KeePassXC
-              and PCManFM fast),
+              keepassxc_fast.cpp, icon_memory.c + window_first.c (open KeePassXC,
+              PCManFM, Thunar and Evince fast),
               keepassxc_key.sh + keepassxc_toggle.py (the super+p key),
               pin_app_files.py (keeps the files of Helium in RAM),
               helium_resident.py (keeps Helium ready with no window),
@@ -286,7 +286,7 @@ bash setup/terminator_fast.sh
 bash setup/fast_apps.sh
 ```
 
-These scripts serve Helium, Terminator, `KeePassXC` and `PCManFM`.
+These scripts serve Helium, Terminator, `KeePassXC`, `PCManFM`, `Thunar` and `Evince`.
 
 `DOCS_FAST_START.md` tells what each script does.
 

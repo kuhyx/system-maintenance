@@ -1,14 +1,14 @@
 #!/bin/bash
 # Test for setup/fast_apps.sh and its two libraries (bin/keepassxc_fast.cpp, and
-# bin/icon_memory.c with bin/window_first.c) with the real KeePassXC, PCManFM and
-# i3, in an Xvfb, a D-Bus session and a home of their own.
+# bin/icon_memory.c with bin/window_first.c) with the real KeePassXC, PCManFM,
+# Thunar, Evince and i3, in an Xvfb, a D-Bus session and a home of their own.
 
 set -euo pipefail
 
 REPO_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 if [[ -z ${FA_IN_XVFB:-} ]]; then
-	for tool in keepassxc pcmanfm Xvfb i3 xdotool identify import exo-open dbus-run-session gcc g++ pkg-config pacman; do
+	for tool in keepassxc pcmanfm thunar evince magick Xvfb i3 xdotool identify import exo-open dbus-run-session gcc g++ pkg-config pacman; do
 		command -v "$tool" >/dev/null || {
 			echo "SKIP: no $tool"
 			exit 0
@@ -135,31 +135,31 @@ memory="$HOME/.cache/icon-memory"
 # pixels <name>: a checksum of what the picture shows.
 pixels() { identify -format '%#' "$TMP_DIR/$1.png"; }
 
-# picture <name> <command...>: start it, and save the window once it is still.
+# picture <name> <class> <command...>: start it, and save the window once it is still.
 picture() {
-	local name=$1 last="" now
-	shift
-	"$@" "$HOME/folder" 2>>"$TMP_DIR/err" &
+	local name=$1 class=$2 last="" now
+	shift 2
+	"$@" 2>>"$TMP_DIR/err" &
 	pid=$!
-	until_true "PCManFM does not open" has_window Pcmanfm
-	early=$(windows Pcmanfm)
+	until_true "$class does not open" has_window "$class"
+	early=$(windows "$class")
 	for _ in {1..40}; do
 		sleep 0.5
-		import -window "$(windows Pcmanfm | head -1)" "$TMP_DIR/$name.png"
+		import -window "$(windows "$class" | head -1)" "$TMP_DIR/$name.png"
 		now=$(pixels "$name")
 		[[ $now != "$last" ]] || break
 		last=$now
 	done
-	[[ $(windows Pcmanfm) == "$early" ]] || fail "PCManFM made another window than the early one"
-	until_true "PCManFM does not get the keyboard" has_keyboard Pcmanfm
-	leave Pcmanfm
+	[[ $(windows "$class") == "$early" ]] || fail "$class made another window than the early one"
+	until_true "$class does not get the keyboard" has_keyboard "$class"
+	leave "$class"
 }
-picture plain /usr/bin/pcmanfm
+picture plain Pcmanfm /usr/bin/pcmanfm "$HOME/folder"
 [[ ! -e $memory ]] || fail "the plain PCManFM writes to the icon memory"
-picture first "$PREFIX/bin/pcmanfm"
+picture first Pcmanfm "$PREFIX/bin/pcmanfm" "$HOME/folder"
 count=$(find "$memory" -type f ! -name window-color | wc -l)
 ((count > 5)) || fail "only $count icons in the memory"
-picture second "$PREFIX/bin/pcmanfm"
+picture second Pcmanfm "$PREFIX/bin/pcmanfm" "$HOME/folder"
 for name in first second; do
 	[[ $(pixels "$name") == "$(pixels plain)" ]] ||
 		fail "the $name start looks different"
@@ -167,7 +167,7 @@ done
 
 echo "- a damaged file in the memory is made again"
 for file in "$memory"/*; do head -c 50 "$file" >"$file.x" && mv "$file.x" "$file"; done
-picture third "$PREFIX/bin/pcmanfm"
+picture third Pcmanfm "$PREFIX/bin/pcmanfm" "$HOME/folder"
 [[ $(pixels third) == "$(pixels plain)" ]] || fail "damaged files change the picture"
 
 echo "- the window of PCManFM is there before its content"
@@ -209,7 +209,62 @@ until_true "the running PCManFM does not open the second folder" title_is inside
 until_true "the second start leaves an empty window" eval '(($(windows Pcmanfm | wc -l) <= 2))'
 leave Pcmanfm
 
+echo "- Thunar and Evince: an early window, and then the same picture as without it"
+magick -size 300x400 xc:white -fill red -draw "rectangle 50,50 200,150" "$HOME/a.pdf"
+# same <name> <class> <program> [argument]: the plain start, and two quick ones.
+same() {
+	local name=$1 class=$2 program=$3 kind
+	shift 3
+	# The first start of a program can look different: it has no settings yet.
+	picture "$name-zero" "$class" "/usr/bin/$program" "$@"
+	picture "$name-plain" "$class" "/usr/bin/$program" "$@"
+	for kind in first second; do
+		picture "$name-$kind" "$class" "$PREFIX/bin/$program" "$@"
+		[[ $(pixels "$name-$kind") == "$(pixels "$name-plain")" ]] ||
+			fail "$program looks different with the early window: $name, $kind start"
+	done
+}
+same folder Thunar thunar "$HOME/folder"
+same document Evince evince "$HOME/a.pdf"
+same recent Evince evince
+
+echo "- the windows of Thunar and Evince are there before their content"
+# is_empty <window>: it shows one color, the green one that is remembered here.
+is_empty() {
+	import -window "$1" "$TMP_DIR/early.png"
+	[[ $(identify -format '%k %[fx:round(255*u.p{9,9}.g)]' "$TMP_DIR/early.png") == "1 200" ]]
+}
+# before <class> <title> <program> [argument]: the settings for fonts are a pipe
+# here, so the program stops before it builds the content.
+before() {
+	local class=$1 title=$2 program=$3
+	shift 3
+	rm -f "$HOME/fonts"
+	mkfifo "$HOME/fonts"
+	printf 'rgb(10,200,30)' >"$memory/window-color"
+	FONTCONFIG_FILE="$HOME/fonts" "$PREFIX/bin/$program" "$@" 2>>"$TMP_DIR/err" &
+	pid=$!
+	until_true "$program opens no early window" has_window "$class"
+	early=$(windows "$class")
+	until_true "the early window of $program is not empty, or it has another color" is_empty "$early"
+	# The program waits at the pipe and gets its answer there. Later it finds a file.
+	cp /etc/fonts/fonts.conf "$HOME/fonts.file"
+	{
+		mv -f "$HOME/fonts.file" "$HOME/fonts"
+		cat /etc/fonts/fonts.conf
+	} >"$HOME/fonts"
+	until_true "$program does not fill its window" title_is "$title"
+	[[ $(windows "$class") == "$early" ]] || fail "$program made another window than the early one"
+	leave "$class"
+}
+before Thunar "folder - Thunar" thunar "$HOME/folder"
+before Evince "a.pdf — a" evince "$HOME/a.pdf"
+
+echo "- Evince with an option opens no early window"
+[[ $("$PREFIX/bin/evince" --version) == *"Document Viewer"* ]] || fail "--version does not work"
+
 echo "- another program that opens a folder gets the quick start"
+# This one is last: exo-open shows a message when its PCManFM is killed.
 mkdir -p "$HOME/.config/xfce4"
 echo "FileManager=pcmanfm" >"$HOME/.config/xfce4/helpers.rc"
 rm -r "$memory"
@@ -219,4 +274,4 @@ until_true "exo-open starts the plain PCManFM" test -d "$memory"
 pid=$(xdotool getwindowpid "$(windows Pcmanfm | head -1)")
 leave Pcmanfm
 
-echo "PASS: KeePassXC and PCManFM start fast and work as before"
+echo "PASS: KeePassXC, PCManFM, Thunar and Evince start fast and work as before"

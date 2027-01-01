@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # ============================================================================
-# KeePassXC and PCManFM open in under 100 ms, with nothing kept in RAM.
+# KeePassXC, PCManFM, Thunar and Evince open in under 100 ms, with nothing kept
+# in RAM.
 # Each gets a small library that changes how it starts: bin/keepassxc_fast.cpp,
 # bin/icon_memory.c and bin/window_first.c say how. The programs of the packages
 # stay unchanged: ~/.local/bin/<program> starts them with the library, and so do
@@ -19,16 +20,21 @@ readonly PREFIX="${PREFIX:-$HOME/.local}"
 readonly LIB="$PREFIX/lib/fast-apps"
 
 # <program> <source> <library>
-readonly APPS=("keepassxc keepassxc_fast.cpp keepassxc.so" "pcmanfm icon_memory.c pcmanfm.so")
+readonly APPS=(
+	"keepassxc keepassxc_fast.cpp keepassxc.so"
+	"pcmanfm icon_memory.c pcmanfm.so"
+	"thunar icon_memory.c thunar.so"
+	"evince icon_memory.c evince.so"
+)
 
 # A library is built for one version of the program and its toolkit: after an
 # update it is built again.
 source_id() {
 	cat "$REPO/bin/$2" "$REPO/setup/fast_apps.sh"
-	[[ $1 != pcmanfm ]] || cat "$REPO/bin/window_first.c"
+	[[ $2 != icon_memory.c ]] || cat "$REPO/bin/window_first.c"
 	case $1 in
 	keepassxc) pacman -Q keepassxc qt6-base ;;
-	pcmanfm) pacman -Q gdk-pixbuf2 gtk3 ;;
+	*) pacman -Q gdk-pixbuf2 gtk3 ;;
 	esac
 }
 
@@ -37,7 +43,7 @@ source_id() {
 wrapper() {
 	echo "#!/bin/sh"
 	echo "# From system-maintenance/setup/fast_apps.sh."
-	[[ $1 != pcmanfm ]] || echo "export ICON_MEMORY_DIR=\"\${XDG_CACHE_HOME:-\$HOME/.cache}/icon-memory\""
+	[[ $1 == keepassxc ]] || echo "export ICON_MEMORY_DIR=\"\${XDG_CACHE_HOME:-\$HOME/.cache}/icon-memory\""
 	echo "[ -r \"$LIB/$2\" ] && export LD_PRELOAD=\"$LIB/$2\${LD_PRELOAD:+:\$LD_PRELOAD}\""
 	echo "exec /usr/bin/$1 \"\$@\""
 }
@@ -48,6 +54,9 @@ readonly STARTERS=(
 	"keepassxc applications/org.keepassxc.KeePassXC.desktop"
 	"pcmanfm applications/pcmanfm.desktop"
 	"pcmanfm xfce4/helpers/pcmanfm.desktop"
+	"thunar applications/thunar.desktop"
+	"thunar xfce4/helpers/thunar.desktop"
+	"evince applications/org.gnome.Evince.desktop"
 )
 
 # starters <program>: those of them that this PC has.
