@@ -112,7 +112,26 @@ if open_in_running_helium "$@"; then
 	install_hosts </dev/null >/dev/null 2>&1 &
 	exit 0
 fi
-install_hosts
+
+# An app window with just a page of this PC (Tutor) opens no site, so it does
+# not wait for the check either.
+opens_own_page() {
+	local arg own=1
+	for arg in "$@"; do
+		if [[ $arg =~ ^--app=http://(127\.0\.0\.1|localhost)(:[0-9]+)?([/?#]|$) ]]; then
+			own=0
+		elif [[ $arg != -* || $arg == --app=* ]]; then
+			return 1
+		fi
+	done
+	return "$own"
+}
+
+if opens_own_page "$@"; then
+	install_hosts </dev/null >/dev/null 2>&1 &
+else
+	install_hosts
+fi
 
 # Only Chromium-family browsers understand --enable-logging/--v; everything else
 # (firefox, helium) is exec'd unchanged so this wrapper stays generic.

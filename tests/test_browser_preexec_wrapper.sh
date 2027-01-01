@@ -9,7 +9,8 @@
 # after a browser that had already exited.
 #
 # Runs fully sandboxed: fake sudo, a stub hosts installer and a fake browser.
-# Parts 6-9 cover the short way to a Helium that already runs.
+# Parts 6-9 cover the short way to a Helium that already runs, part 10 app windows
+# with a page of this PC.
 
 set -euo pipefail
 
@@ -218,5 +219,35 @@ for flag in --headless=new --user-data-dir=/x --no-startup-window; do
   kill "$helium_pid" 2>/dev/null || true
   wait "$helium_pid" 2>/dev/null || true
 done
+
+# 10. An app window with just a page of this PC does not wait for the hosts check,
+# which still runs. Every other start waits, an address that only looks local too.
+CHROMIUM="$BIN_DIR/chromium"
+SLOW_HOSTS="$TMP_DIR/slow-hosts.sh"
+printf '#!/bin/bash\nsleep 1\ntouch %q\n' "$HOSTS_MARKER" >"$SLOW_HOSTS"
+sed -e "s|__HOSTS_INSTALL_SCRIPT__|$SLOW_HOSTS|g" -e "s|/usr/bin/|$TMP_DIR/usr/|g" "$TARGET_SCRIPT" >"$CHROMIUM"
+printf '#!/bin/bash\n[[ -f %q ]] && echo after >%q || echo before >%q\n' \
+  "$HOSTS_MARKER" "$STARTED" "$STARTED" >"$TMP_DIR/usr/chromium"
+chmod +x "$SLOW_HOSTS" "$CHROMIUM" "$TMP_DIR/usr/chromium"
+# starts <before|after> <args...>: the browser starts before or after the check.
+starts() {
+  local want=$1
+  shift
+  rm -f "$HOSTS_MARKER" "$STARTED"
+  (cd "$TMP_DIR" && timeout "$RUN_TIMEOUT_SEC" "${run_env[@]}" "$CHROMIUM" "$@" >/dev/null 2>&1) || fail "chromium $* failed"
+  [[ $(cat "$STARTED") == "$want" ]] || fail "chromium $*: started $(cat "$STARTED") the hosts check, not $want"
+  for _ in {1..60}; do
+    [[ -f $HOSTS_MARKER ]] && return
+    sleep 0.1
+  done
+  fail "chromium $*: no hosts check"
+}
+starts before --app=http://127.0.0.1:8778/#/focus --user-data-dir=/x --class=tutor
+starts before --app=http://localhost:8732
+starts after --app=http://127.0.0.1:80@example.org/
+starts after --app=http://localhost.example.org/
+starts after --app=http://127.0.0.1:8778/ https://example.org/
+starts after --app=http://127.0.0.1:8778/ --app=https://example.org/
+starts after --user-data-dir=/x
 
 echo "PASS: browser-preexec-wrapper"
