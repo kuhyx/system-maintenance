@@ -108,6 +108,7 @@ ruffle-nightly-bin
 sdl12-compat-git
 shellcheck-bin
 sidequest-bin
+simdutf37-compat
 simplescreenrecorder
 sonic-pi-git
 stable-diffusion.cpp-vulkan-bin
