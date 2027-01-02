@@ -81,11 +81,11 @@ def _signed_state(action: str, file: Path, home: Path) -> None:
     A failure is said and no more. Without the rows the locks of the other PC do
     not count what kuhy learned here, and that must not stop a hand-over.
     """
-    repo = home / "src/tutor"
-    python = repo / ".venv/bin/python"
-    if not python.exists():
+    repo = home / ".local/lib/tutor-live/current"
+    program = repo / "scripts/tutor_program.sh"
+    if not program.exists():
         return
-    words = [str(python), "-m", "tutor", "signed-state", action, str(file)]
+    words = [str(program), "signed-state", action, str(file)]
     try:
         subprocess.run(
             words, cwd=repo, check=True, capture_output=True, text=True, timeout=60

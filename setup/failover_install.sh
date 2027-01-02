@@ -37,13 +37,15 @@ readonly GATED=(signal-bot signal-api-watchdog signal-jsonrpc-rebind tutor todoi
 export PATH="$HOME/.local/bin:$PATH"
 
 # has_page <app folder>: its web page is newer than its sources.
+# More source folders may follow.
 has_page() {
-    local page="$1/build/web/main.dart.js"
-    [[ -f "$page" && -z "$(find "$1/lib" "$1/web" "$1/pubspec.lock" -newer "$page" -print -quit)" ]]
+    local app="$1" page="$1/build/web/main.dart.js"
+    shift
+    [[ -f "$page" && -z "$(find "$app/lib" "$app/web" "$app/pubspec.lock" "$@" -newer "$page" -print -quit)" ]]
 }
 
 pages() {
-    if ! has_page "$SRC/tutor/app"; then
+    if ! has_page "$SRC/tutor/app" "$SRC/tutor/packages/tutor_core/lib"; then
         local build
         build="$(sed -n 's/^readonly WEB_BUILD="\(.*\)".*/\1/p' "$SRC/tutor/scripts/tutor_deploy.sh")"
         (cd "$SRC/tutor/app" && bash -c "$build")
@@ -63,6 +65,7 @@ programs() {
     (cd "$SRC/signal-bot" && uv venv --quiet --allow-existing .venv && uv pip install --quiet -e .)
     (cd "$SRC/tutor" && scripts/setup_dev.sh >/dev/null)
     sudo pacman -S --needed --noconfirm bubblewrap passt nftables iproute2 jq perl-image-exiftool
+    "$SRC/tutor/scripts/build_server.sh" "$SRC/tutor"
     ln -sfn "$SRC/tutor" "$HOME/.local/lib/tutor-live/current"
 
     for unit in signal-bot.service signal-api-watchdog.service signal-api-watchdog.timer signal-jsonrpc-rebind.service; do

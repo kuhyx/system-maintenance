@@ -9,16 +9,17 @@ import _failover_services as services
 import pytest
 
 TUTOR = parts.PARTS[0]
+LIVE = ".local/lib/tutor-live/current"
 
 
 def _tutor(home: Path, script: str) -> None:
-    """Put a stand-in for the tutor's Python under ``home``."""
+    """Put a stand-in for the tutor's start script under ``home``."""
     (home / ".local/share/tutor").mkdir(parents=True)
     (home / ".local/share/tutor/ledger.json").write_text("signed by " + home.name)
-    python = home / "src/tutor/.venv/bin/python"
-    python.parent.mkdir(parents=True)
-    python.write_text("#!/bin/bash\n" + script)
-    python.chmod(0o755)
+    program = home / LIVE / "scripts/tutor_program.sh"
+    program.parent.mkdir(parents=True)
+    program.write_text("#!/bin/bash\n" + script)
+    program.chmod(0o755)
 
 
 @pytest.mark.parametrize("has_peer", [True, False])
@@ -48,13 +49,13 @@ def test_the_tunnel_and_the_tutor_never_run_together(
 
 def test_the_rows_are_signed_again_where_they_arrive(tmp_path) -> None:
     pc, laptop, blob = (tmp_path / name for name in ("pc", "laptop", "blob"))
-    _tutor(pc, '[[ "$*" == "-m tutor signed-state export "* ]] && echo rows >"$5"')
-    _tutor(laptop, '[[ $4 == absorb ]] && cp "$5" ~+/taken || echo old >"$5"')
+    _tutor(pc, '[[ "$*" == "signed-state export "* ]] && echo rows >"$3"')
+    _tutor(laptop, '[[ $2 == absorb ]] && cp "$3" ~+/taken || echo old >"$3"')
 
     parts.gather(TUTOR, pc, blob, "pc")
     parts.put_back(TUTOR, blob, laptop, tmp_path / "before", final=True)
 
-    assert (laptop / "src/tutor/taken").read_text() == "rows\n"
+    assert (laptop / LIVE / "taken").read_text() == "rows\n"
     assert (laptop / ".local/share/tutor/ledger.json").read_text() == "signed by pc"
 
 
